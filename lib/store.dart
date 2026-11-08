@@ -61,6 +61,11 @@ class Store extends ChangeNotifier {
   /// Paires « pas un doublon » confirmées par l'utilisateur (« idA-idB », idA < idB).
   final Set<String> _dupIgnored = {};
   bool _anchorIncludesPending = false;
+
+  /// Identifiants renvoyés par la dernière synchro, et début de la période couverte.
+  /// Deux opérations que la banque liste séparément sont deux vrais achats : jamais fusionnées.
+  Set<String> _lastSeen = {};
+  DateTime? _lastCover;
   DateTime? lastNotifiedDay;
   DateTime? bgLastRun;
   String? bgLastResult;
@@ -298,6 +303,8 @@ class Store extends ChangeNotifier {
     dailyNotifHour = int.tryParse(s['daily_notif_hour'] ?? '') ?? 8;
     lastNotifiedBalance = int.tryParse(s['notif_last_balance'] ?? '');
     _anchorIncludesPending = s['anchor_incl_pending'] == '1';
+    _lastSeen = (s['last_seen'] ?? '').split('\n').where((e) => e.isNotEmpty).toSet();
+    _lastCover = DateTime.tryParse(s['last_cover'] ?? '');
     _dupIgnored
       ..clear()
       ..addAll((s['dup_ignored'] ?? '').split(',').where((e) => e.isNotEmpty));
@@ -650,7 +657,9 @@ class Store extends ChangeNotifier {
           if (same != null) {
             matched.add(same.id);
             same.hash = ptx.hash;
-            await txn.update('transactions', {'hash': ptx.hash}, where: 'id = ?', whereArgs: [same.id]);
+            same.rawLabel = ptx.rawLabel;
+            await txn.update('transactions', {'hash': ptx.hash, 'raw_label': ptx.rawLabel},
+                where: 'id = ?', whereArgs: [same.id]);
             dup++;
             continue;
           }
@@ -805,6 +814,7 @@ class Store extends ChangeNotifier {
           final b = group[j];
           if (b.date.difference(a.date).inDays > 2) break;
           if (used.contains(b.id) || _dupIgnored.contains(_pairKey(a, b))) continue;
+          if (_bankListsBoth(a, b)) continue; // la banque les liste séparément : deux vrais achats
           final sameLabel = sameLabelRoot(a.label, b.label);
           final otherSource = _fromBank(a.hash) != _fromBank(b.hash);
           if (!sameLabel && !otherSource) continue;
@@ -841,6 +851,7 @@ class Store extends ChangeNotifier {
           if (b.date.difference(a.date).inDays > 3) break;
           if (used.contains(b.id) || _dupIgnored.contains(_pairKey(a, b))) continue;
           if (normalize(a.rawLabel) == normalize(b.rawLabel)) continue;
+          if (_bankListsBoth(a, b)) continue;
           if (!sameLabelRoot(a.label, b.label) && !sameLabelRoot(a.rawLabel, b.rawLabel)) continue;
           toDrop.add((a, b));
           used
@@ -855,6 +866,13 @@ class Store extends ChangeNotifier {
     }
     if (toDrop.isNotEmpty && notify) notifyListeners();
     return toDrop.length;
+  }
+
+  bool _bankListsBoth(Tx a, Tx b) {
+    final cover = _lastCover;
+    if (cover == null || !_fromBank(a.hash) || !_fromBank(b.hash)) return false;
+    if (a.date.isBefore(cover) || b.date.isBefore(cover)) return false;
+    return _lastSeen.contains(a.hash) && _lastSeen.contains(b.hash);
   }
 
   Future<void> ignoreDuplicate(Tx a, Tx b) async {
@@ -1190,6 +1208,10 @@ class Store extends ChangeNotifier {
       final res = ParseResult(parsed, 'Banque',
           balanceCents: balance?.$1, balanceDate: balance?.$2, balanceSigned: balance?.$3 ?? true, coverFrom: dateOnly(from));
       await _savePending(pendingTx);
+      _lastSeen = parsed.map((p) => p.hash).toSet();
+      _lastCover = dateOnly(from);
+      await _setSetting('last_seen', _lastSeen.join('\n'));
+      await _setSetting('last_cover', ymd(_lastCover!));
       final summary = await ingest(res);
       await autoMergeDuplicates(notify: false);
       if (balance != null && summary.balanceUpdated) {

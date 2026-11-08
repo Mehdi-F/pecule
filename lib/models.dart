@@ -41,7 +41,7 @@ class Tx {
   final DateTime date;
   final int amountCents;
   String label;
-  final String rawLabel;
+  String rawLabel;
   int? categoryId;
   bool categoryManual;
   String note;
