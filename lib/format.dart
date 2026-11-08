@@ -13,6 +13,9 @@ String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 String dayTitle(DateTime d) => _cap(DateFormat('EEEE d MMMM y', 'fr_FR').format(d));
 
+/// « sam. 18 oct. »
+String compactDay(DateTime d) => DateFormat('EEE d MMM', 'fr_FR').format(d);
+
 String shortDate(DateTime d) => DateFormat('d MMM y', 'fr_FR').format(d);
 
 String monthTitle(DateTime d) => _cap(DateFormat('MMMM y', 'fr_FR').format(d));

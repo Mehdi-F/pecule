@@ -163,7 +163,7 @@ class _TxSheetState extends State<TxSheet> {
                 Text(t.label, textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink)),
                 const SizedBox(height: 4),
-                Text(dayTitle(t.date), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+                _DatesRow(tx: t),
                 const SizedBox(height: 12),
                 Text(
                   signedMoney(t.amountCents),
@@ -274,6 +274,84 @@ class _TxSheetState extends State<TxSheet> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Date de paiement (lue dans le libellé) et date de débit, en pastilles.
+class _DatesRow extends StatelessWidget {
+  final Tx tx;
+  const _DatesRow({required this.tx});
+
+  @override
+  Widget build(BuildContext context) {
+    final paid = operationDateIn(tx.rawLabel, tx.date);
+    if (paid == null || paid == tx.date) {
+      return Center(child: _DatePill(icon: Icons.event_rounded, label: dayTitle(tx.date)));
+    }
+    final gap = tx.date.difference(paid).inDays;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        _DatePill(
+          icon: tx.isExpense ? Icons.shopping_bag_outlined : Icons.call_received_rounded,
+          caption: tx.isExpense ? 'Payé' : 'Émis',
+          label: compactDay(paid),
+        ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.muted),
+            Text('+$gap j', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          ],
+        ),
+        _DatePill(
+          icon: Icons.account_balance_outlined,
+          caption: tx.isExpense ? 'Débité' : 'Crédité',
+          label: compactDay(tx.date),
+          strong: true,
+        ),
+      ],
+    );
+  }
+}
+
+class _DatePill extends StatelessWidget {
+  final IconData icon;
+  final String? caption;
+  final String label;
+  final bool strong;
+  const _DatePill({required this.icon, required this.label, this.caption, this.strong = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: strong ? AppColors.primary.withValues(alpha: 0.10) : AppColors.bg,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: strong ? AppColors.primary : AppColors.muted),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (caption != null)
+                Text(caption!, style: const TextStyle(fontSize: 11, color: AppColors.muted, height: 1.1)),
+              Text(label,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w600, color: strong ? AppColors.primary : AppColors.ink, height: 1.2)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

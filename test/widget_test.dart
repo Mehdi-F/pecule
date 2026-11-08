@@ -32,6 +32,15 @@ void main() {
     expect(sameLabelRoot('Scalapay', 'Amazon Payments'), isFalse);
   });
 
+  test('date de paiement lue dans le libellé', () {
+    final booked = DateTime(2026, 10, 20);
+    expect(operationDateIn('CB ANTWERP KOFFIE 3 18/10/26 ANTWERPEN', booked), DateTime(2026, 10, 18));
+    expect(operationDateIn('0918915 CB HACAPURI 18/10', booked), DateTime(2026, 10, 18));
+    expect(operationDateIn('CB KFC 30/12', DateTime(2027, 1, 2)), DateTime(2026, 12, 30));
+    expect(operationDateIn('VIR SALAIRE', booked), isNull);
+    expect(operationDateIn('7/11 SHOP', booked), isNull); // pas une date de paiement plausible
+  });
+
   test('mot-clé marchand', () {
     expect(merchantKey('CB CARREFOUR MARKET 21/10'), 'CARREFOUR MARKET');
     expect(merchantKey('Netflix.com'), 'NETFLIX.COM');

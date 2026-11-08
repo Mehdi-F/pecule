@@ -105,3 +105,25 @@ RegExp keywordRegExp(String keyword) {
   final k = normalize(keyword);
   return RegExp('(^|[^A-Z0-9])${RegExp.escape(k)}(\$|[^A-Z0-9])');
 }
+
+/// Date réelle du paiement, quand la banque l'écrit dans le libellé (« CB KFC 18/10/26 »).
+/// Le débit sur le compte arrive souvent un ou deux jours plus tard : c'est [booked].
+DateTime? operationDateIn(String rawLabel, DateTime booked) {
+  final m = RegExp(r'(?:^|\s)(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?(?=\s|$)').firstMatch(rawLabel);
+  if (m == null) return null;
+  final day = int.parse(m.group(1)!), month = int.parse(m.group(2)!);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  var year = booked.year;
+  final y = m.group(3);
+  if (y != null) {
+    year = int.parse(y);
+    if (year < 100) year += 2000;
+  } else if (month > booked.month) {
+    year -= 1;
+  }
+  final d = DateTime(year, month, day);
+  if (d.month != month) return null;
+  final gap = dateOnly(booked).difference(d).inDays;
+  if (gap < 0 || gap > 45) return null; // pas une date de paiement plausible
+  return d;
+}
