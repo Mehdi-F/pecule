@@ -66,9 +66,23 @@ String cleanLabel(String raw) {
   }
   final kept = s.split(' ').where((w) => w.isNotEmpty && !_isJunk(w)).join(' ').trim();
   if (kept.isNotEmpty) s = kept;
-  s = s.replaceFirst(RegExp(r'\s+\d{2}[/.]\d{2}([/.]\d{2,4})?$'), '').trim();
+  // Tout ce qui suit la date de l'opération (« 19/10/26 CBLM MEHDI… ») est du détail technique.
+  final d = _dateToken.firstMatch(s);
+  if (d != null && s.substring(0, d.start).trim().isNotEmpty) s = s.substring(0, d.start).trim();
   if (s.isEmpty) s = raw.trim();
   return _titleCase(s);
+}
+
+final RegExp _dateToken = RegExp(r'(^|\s)\d{1,2}[/.]\d{1,2}([/.]\d{2,4})?(?=\s|$)');
+
+/// Racine comparable d'un libellé : sert à reconnaître la même opération écrite de deux façons
+/// (« Amazon Payments » et « Amazon Payments 19/10/26 Cblm Mehdi »).
+String labelRoot(String label) => normalize(cleanLabel(label));
+
+bool sameLabelRoot(String a, String b) {
+  final ra = labelRoot(a), rb = labelRoot(b);
+  if (ra.isEmpty || rb.isEmpty) return false;
+  return ra == rb || ra.startsWith('$rb ') || rb.startsWith('$ra ');
 }
 
 String _titleCase(String s) => s.split(' ').map((w) {

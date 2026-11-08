@@ -118,7 +118,7 @@ class Store extends ChangeNotifier {
     final ids = await _seedTaxonomy(db);
     await _seedRules(db, ids);
     await _saveFallbacks(db, ids);
-    await db.insert('settings', {'key': 'labels_version', 'value': '3'});
+    await db.insert('settings', {'key': 'labels_version', 'value': '4'});
   }
 
   /// Insère catégories et sous-catégories ; renvoie nom → id.
@@ -232,7 +232,7 @@ class Store extends ChangeNotifier {
         t.label = clean;
         await txn.update('transactions', {'label': clean}, where: 'id = ?', whereArgs: [t.id]);
       }
-      await txn.insert('settings', {'key': 'labels_version', 'value': '3'}, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.insert('settings', {'key': 'labels_version', 'value': '4'}, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -325,7 +325,8 @@ class Store extends ChangeNotifier {
     _reindex();
     if (s['recat_all'] == '1') await _recategorizeAll();
     if ((int.tryParse(s['rules_version'] ?? '') ?? 1) < defaultRulesVersion) await _upgradeRules();
-    if ((int.tryParse(s['labels_version'] ?? '') ?? 1) < 3) await _relabel();
+    if ((int.tryParse(s['labels_version'] ?? '') ?? 1) < 4) await _relabel();
+    await autoMergeDuplicates(notify: false);
   }
 
   void _reindex() {
@@ -635,12 +636,11 @@ class Store extends ChangeNotifier {
         if (incomingBank && cover != null) {
           // La banque a pu changer l'identifiant d'une opération déjà connue : même montant, même
           // libellé, date proche, et l'ancien identifiant n'est plus dans la réponse.
-          final label = normalize(ptx.label);
           Tx? same;
           var bestGap = 3;
           for (final t in crossSource[ptx.amountCents] ?? const <Tx>[]) {
             if (!_fromBank(t.hash) || matched.contains(t.id) || batchHashes.contains(t.hash)) continue;
-            if (t.date.isBefore(cover) || normalize(t.label) != label) continue;
+            if (t.date.isBefore(cover) || !sameLabelRoot(t.label, ptx.label)) continue;
             final gap = t.date.difference(dateOnly(ptx.date)).inDays.abs();
             if (gap < bestGap) {
               bestGap = gap;
@@ -805,7 +805,7 @@ class Store extends ChangeNotifier {
           final b = group[j];
           if (b.date.difference(a.date).inDays > 2) break;
           if (used.contains(b.id) || _dupIgnored.contains(_pairKey(a, b))) continue;
-          final sameLabel = normalize(a.label) == normalize(b.label);
+          final sameLabel = sameLabelRoot(a.label, b.label);
           final otherSource = _fromBank(a.hash) != _fromBank(b.hash);
           if (!sameLabel && !otherSource) continue;
           out.add((a, b));
@@ -820,6 +820,43 @@ class Store extends ChangeNotifier {
     return out;
   }
 
+  /// Fusionne automatiquement les doublons sûrs : même montant, à 3 jours au plus, même libellé
+  /// de base, mais libellé bancaire brut écrit différemment. Deux vrais achats identiques ont
+  /// le même libellé brut ; deux formats différents trahissent la même opération reçue deux fois.
+  Future<int> autoMergeDuplicates({bool notify = true}) async {
+    final byAmount = <int, List<Tx>>{};
+    for (final t in txs) {
+      byAmount.putIfAbsent(t.amountCents, () => []).add(t);
+    }
+    final toDrop = <(Tx, Tx)>[];
+    final used = <int>{};
+    for (final group in byAmount.values) {
+      if (group.length < 2) continue;
+      group.sort((a, b) => a.date.compareTo(b.date));
+      for (var i = 0; i < group.length; i++) {
+        final a = group[i];
+        if (used.contains(a.id)) continue;
+        for (var j = i + 1; j < group.length; j++) {
+          final b = group[j];
+          if (b.date.difference(a.date).inDays > 3) break;
+          if (used.contains(b.id) || _dupIgnored.contains(_pairKey(a, b))) continue;
+          if (normalize(a.rawLabel) == normalize(b.rawLabel)) continue;
+          if (!sameLabelRoot(a.label, b.label) && !sameLabelRoot(a.rawLabel, b.rawLabel)) continue;
+          toDrop.add((a, b));
+          used
+            ..add(a.id)
+            ..add(b.id);
+          break;
+        }
+      }
+    }
+    for (final (a, b) in toDrop) {
+      await resolveDuplicate(a, b, notify: false);
+    }
+    if (toDrop.isNotEmpty && notify) notifyListeners();
+    return toDrop.length;
+  }
+
   Future<void> ignoreDuplicate(Tx a, Tx b) async {
     _dupIgnored.add(_pairKey(a, b));
     await _setSetting('dup_ignored', _dupIgnored.join(','));
@@ -828,21 +865,27 @@ class Store extends ChangeNotifier {
 
   /// Supprime l'exemplaire en trop en gardant celui qui porte le plus d'informations
   /// (catégorie choisie à la main, note, remboursements liés).
-  Future<void> resolveDuplicate(Tx a, Tx b) async {
+  Future<void> resolveDuplicate(Tx a, Tx b, {bool notify = true}) async {
     int score(Tx t) =>
         (t.categoryManual ? 4 : 0) + (t.note.isNotEmpty ? 2 : 0) + (linksOf(t).isNotEmpty ? 8 : 0) + (t.monthOverride != null ? 1 : 0);
-    final drop = score(a) >= score(b) ? b : a;
-    await deleteTx(drop);
+    final keep = score(a) >= score(b) ? a : b;
+    final drop = identical(keep, a) ? b : a;
+    // Le libellé le plus court (sans date ni référence) est gardé pour l'affichage.
+    if (drop.label.length < keep.label.length && sameLabelRoot(drop.label, keep.label)) {
+      keep.label = drop.label;
+      await db.update('transactions', {'label': keep.label}, where: 'id = ?', whereArgs: [keep.id]);
+    }
+    await deleteTx(drop, notify: notify);
   }
 
-  Future<void> deleteTx(Tx t) async {
+  Future<void> deleteTx(Tx t, {bool notify = true}) async {
     await db.insert('deleted', {'hash': t.hash}, conflictAlgorithm: ConflictAlgorithm.ignore);
     await db.delete('links', where: 'expense_id = ? OR income_id = ?', whereArgs: [t.id, t.id]);
     await db.delete('transactions', where: 'id = ?', whereArgs: [t.id]);
     links.removeWhere((l) => l.expenseId == t.id || l.incomeId == t.id);
     txs.removeWhere((x) => x.id == t.id);
     _reindex();
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   Future<void> setSalaryShift(bool on, {int? day}) async {
@@ -1148,6 +1191,7 @@ class Store extends ChangeNotifier {
           balanceCents: balance?.$1, balanceDate: balance?.$2, balanceSigned: balance?.$3 ?? true, coverFrom: dateOnly(from));
       await _savePending(pendingTx);
       final summary = await ingest(res);
+      await autoMergeDuplicates(notify: false);
       if (balance != null && summary.balanceUpdated) {
         _anchorIncludesPending = !balance.$4;
         await _setSetting('anchor_incl_pending', _anchorIncludesPending ? '1' : '0');

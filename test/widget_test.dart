@@ -20,6 +20,16 @@ void main() {
     expect(cleanLabel('CB PAIEMENT A FERCHICHIMEHDI'), 'Ferchichimehdi');
     expect(cleanLabel('0918915 CB HACAPURI 18/10'), 'Hacapuri');
     expect(cleanLabel('0918915 Cb Ls Frites Atelie 17/10'), 'Ls Frites Atelie');
+    expect(cleanLabel('CB AMAZON PAYMENTS 19/10/26 CBLM MEHDI F'), 'Amazon Payments');
+    expect(cleanLabel('Scalapay 16/10/26 Cblm Mehdi'), 'Scalapay');
+    expect(cleanLabel('Bienvenue Coffe 17/10/26 Lille'), 'Bienvenue Coffe');
+    expect(cleanLabel('7/11 SHOP'), '7/11 Shop');
+  });
+
+  test('même opération, libellés différents', () {
+    expect(sameLabelRoot('Amazon Payments', 'Amazon Payments 19/10/26 Cblm Meh'), isTrue);
+    expect(sameLabelRoot('Antwerp Koffie 3', 'Antwerp Koffie 3 18/10/26 Antwerpen'), isTrue);
+    expect(sameLabelRoot('Scalapay', 'Amazon Payments'), isFalse);
   });
 
   test('mot-clé marchand', () {
