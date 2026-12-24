@@ -12,7 +12,7 @@ import 'tx_sheet.dart';
 
 /// Nuances de vert pour les entrées (une couleur par sous-catégorie).
 const List<int> _incomeShades = [
-  0xFF00C48C, 0xFF18C5F5, 0xFF3DDC84, 0xFF00A6A6, 0xFF7BE495, 0xFF3D7BFF, 0xFF2BB673, 0xFF5CE1E6,
+  0xFF3E8C5C, 0xFF3C8D96, 0xFF3A6EA8, 0xFFB8932C, 0xFF7E8A90, 0xFF7A5A9E, 0xFFD9822B, 0xFFC2473D,
 ];
 
 DateTime _monthOf(DateTime d) => DateTime(d.year, d.month);
@@ -75,12 +75,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           ];
         } else if (expenses) {
           final tops = store.totals(_month, expenses: true);
-          slices = [for (final c in tops) _Slice(c.cents, vivid(c.category.color), c.category.icon)];
+          slices = [for (final c in tops) _Slice(c.cents, noteColor(c.category.color), c.category.icon)];
           rows = [
             for (final c in tops)
               _AmountRow(
                 icon: c.category.icon,
-                color: vivid(c.category.color),
+                color: noteColor(c.category.color),
                 title: c.category.name,
                 cents: c.cents,
                 count: c.count,
@@ -214,12 +214,12 @@ class MonthBar extends StatelessWidget {
     Widget arrow(IconData icon, int delta) => Pressable(
           scale: 0.88,
           child: Material(
-            color: AppColors.bg,
-            shape: const CircleBorder(),
+            color: Colors.transparent,
+            shape: CircleBorder(side: BorderSide(color: AppColors.lineStrong)),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => onChanged(DateTime(month.year, month.month + delta)),
-              child: SizedBox(width: 42, height: 42, child: Icon(icon, color: AppColors.ink, size: 22)),
+              child: SizedBox(width: 44, height: 44, child: Icon(icon, color: AppColors.ink, size: 22)),
             ),
           ),
         );
@@ -229,14 +229,11 @@ class MonthBar extends StatelessWidget {
         Expanded(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
-            transitionBuilder: (child, a) => FadeTransition(
-              opacity: a,
-              child: ScaleTransition(scale: Tween(begin: 0.85, end: 1.0).animate(a), child: child),
-            ),
+            transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
             child: Text(monthTitle(month),
                 key: ValueKey(month),
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                style: display(26)),
           ),
         ),
         arrow(Icons.chevron_right_rounded, 1),
@@ -301,8 +298,7 @@ class _Donut extends StatelessWidget {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedMoney(total,
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.6)),
+              AnimatedMoney(total, style: display(38)),
               const SizedBox(height: 2),
               Text(expenses ? 'Sorties d\'argent' : 'Entrées d\'argent',
                   style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
@@ -350,7 +346,7 @@ class _BudgetCard extends StatelessWidget {
               const Spacer(),
               Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: money(spent), style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  TextSpan(text: money(spent), style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
                   TextSpan(text: ' / ${money(budget)}', style: TextStyle(color: AppColors.muted)),
                 ]),
                 style: const TextStyle(fontSize: 15, fontFeatures: tabular),
@@ -366,21 +362,18 @@ class _BudgetCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Container(
-                    height: 12,
-                    decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(8)),
+                    height: 10,
+                    decoration: BoxDecoration(
+                        color: AppColors.bg,
+                        borderRadius: BorderRadius.circular(2),
+                        border: Border.all(color: AppColors.line)),
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: v,
                       child: Container(
                         decoration: BoxDecoration(
-                          gradient: over ? AppGradients.over : AppGradients.budget,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            BoxShadow(
-                                color: (over ? AppColors.red : AppColors.primary).withValues(alpha: 0.35),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3)),
-                          ],
+                          color: over ? AppColors.red : AppColors.ink,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
@@ -392,7 +385,7 @@ class _BudgetCard extends StatelessWidget {
                   child: Text('${(v * 100 * (ratio > 1 ? ratio : 1)).round()} %',
                       textAlign: TextAlign.right,
                       style: TextStyle(
-                          fontWeight: FontWeight.w800, fontFeatures: tabular, color: over ? AppColors.red : AppColors.ink)),
+                          fontWeight: FontWeight.w700, fontFeatures: tabular, color: over ? AppColors.red : AppColors.ink)),
                 ),
               ],
             ),
@@ -424,7 +417,7 @@ class _MonthSummary extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                  Container(width: 14, height: 9, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(1))),
                   const SizedBox(width: 6),
                   Text(label, style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
                 ],
@@ -432,8 +425,7 @@ class _MonthSummary extends StatelessWidget {
               const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: AnimatedMoney(cents,
-                    signed: signed, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color)),
+                child: AnimatedMoney(cents, signed: signed, style: display(24, color: color)),
               ),
             ],
           ),
@@ -444,7 +436,7 @@ class _MonthSummary extends StatelessWidget {
       child: Row(
         children: [
           cell('Entrées', income, AppColors.green),
-          cell('Sorties', spent, AppColors.pink),
+          cell('Sorties', spent, AppColors.ink),
           cell('Bilan', diff, diff < 0 ? AppColors.red : AppColors.primary, signed: true),
         ],
       ),
@@ -530,7 +522,7 @@ class _AmountRow extends StatelessWidget {
                               widthFactor: v,
                               child: Container(
                                 decoration: BoxDecoration(
-                                    gradient: tintGradient(color), borderRadius: BorderRadius.circular(4)),
+                                    color: color, borderRadius: BorderRadius.circular(2)),
                               ),
                             ),
                           ),
@@ -574,11 +566,11 @@ class _ParentCategoryScreenState extends State<ParentCategoryScreen> {
       builder: (context, _) {
         final subs = store.subTotals(_month, widget.parent, expenses: widget.expenses);
         final total = subs.fold<int>(0, (s, c) => s + c.cents);
-        final color = vivid(widget.parent.color);
+        final color = noteColor(widget.parent.color);
         return Scaffold(
           appBar: AppBar(
             title: Text(widget.parent.name,
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                style: display(26)),
           ),
           body: ListView(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
@@ -589,8 +581,7 @@ class _ParentCategoryScreenState extends State<ParentCategoryScreen> {
                   children: [
                     MonthBar(month: _month, onChanged: (m) => setState(() => _month = m)),
                     const SizedBox(height: 6),
-                    AnimatedMoney(total,
-                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.6)),
+                    AnimatedMoney(total, style: display(40)),
                     const SizedBox(height: 10),
                   ],
                 ),
@@ -648,7 +639,7 @@ class TxListScreen extends StatelessWidget {
         final keys = days.keys.toList()..sort((a, b) => b.compareTo(a));
         return Scaffold(
           appBar: AppBar(
-            title: Text(title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.ink)),
+            title: Text(title, style: display(26)),
           ),
           body: list.isEmpty
               ? EmptyState(
@@ -666,7 +657,7 @@ class TxListScreen extends StatelessWidget {
                           children: [
                             Expanded(
                                 child: Text(dayHeading(d),
-                                    style: TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800))),
+                                    style: display(20, weight: FontWeight.w700))),
                             Text(
                               signedMoney(days[d]!.fold<int>(0, (s, t) => s + store.netCents(t))),
                               style: TextStyle(

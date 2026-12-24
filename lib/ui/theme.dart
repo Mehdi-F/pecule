@@ -1,82 +1,84 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Palette : fond calme (clair ou sombre), accents très vifs (violet électrique → rose).
-/// Les couleurs neutres suivent le thème : ce sont des getters, à ne pas utiliser dans un `const`.
+/// Style « Billet » : papier de sécurité, encre, et les couleurs des billets en euros.
+/// Les couleurs neutres suivent le thème (clair / sombre) : ce sont des getters, jamais dans un `const`.
 class AppColors {
   /// Thème sombre actif (piloté par [ThemeSwitcher]).
   static bool dark = false;
 
-  static Color get primary => dark ? const Color(0xFF8C6CFF) : const Color(0xFF6A3DFF);
-  static Color get primarySoft => dark ? const Color(0xFF2B2252) : const Color(0xFFEFEAFF);
-  static Color get bg => dark ? const Color(0xFF0D0E19) : const Color(0xFFF4F5FB);
-  static Color get card => dark ? const Color(0xFF181A2C) : Colors.white;
-  static Color get ink => dark ? const Color(0xFFF1F2FA) : const Color(0xFF12142B);
-  static Color get muted => dark ? const Color(0xFF9A9EBB) : const Color(0xFF7C809B);
-  static Color get line => dark ? const Color(0xFF2A2D46) : const Color(0xFFECEEF6);
-  static Color get redBg => dark ? const Color(0xFF3B1826) : const Color(0xFFFFE8EE);
-  static Color get greenBg => dark ? const Color(0xFF0F3329) : const Color(0xFFDDF8EE);
+  /// Papier (fond des écrans).
+  static Color get bg => dark ? const Color(0xFF10171B) : const Color(0xFFE7ECE4);
+  /// Talons, fiches, listes posées sur le papier.
+  static Color get card => dark ? const Color(0xFF172126) : const Color(0xFFF3F6F1);
+  /// Fond du billet (bandeau du solde), pastilles sélectionnées.
+  static Color get panel => dark ? const Color(0xFF1E2B32) : const Color(0xFFD8E2DA);
+  static Color get ink => dark ? const Color(0xFFE3E9E3) : const Color(0xFF1B2A33);
+  static Color get muted => dark ? const Color(0xFF9BAAA3) : const Color(0xFF4C5C55);
+  static Color get line => dark ? const Color(0xFF26343B) : const Color(0xFFCDD6CE);
+  static Color get lineStrong => dark ? const Color(0xFF34444C) : const Color(0xFFB9C4BB);
+  /// Encre bleue du billet de 20 € : liens, sélection, courbes.
+  static Color get primary => dark ? const Color(0xFF7FA6D6) : const Color(0xFF3A6EA8);
+  static Color get primarySoft => dark ? const Color(0xFF1D2C3D) : const Color(0xFFDCE5EE);
+  static Color get redBg => dark ? const Color(0xFF3A201D) : const Color(0xFFF2DEDA);
+  static Color get greenBg => dark ? const Color(0xFF16301F) : const Color(0xFFDCEBDF);
 
-  // Accents : identiques dans les deux thèmes.
-  static const Color pink = Color(0xFFFF3D8B);
-  static const Color orange = Color(0xFFFF8A3D);
-  static const Color yellow = Color(0xFFFFB800);
-  static const Color cyan = Color(0xFF18C5F5);
-  static const Color blue = Color(0xFF3D7BFF);
-  static const Color red = Color(0xFFFF4069);
-  static const Color green = Color(0xFF00C48C);
+  // Couleurs des billets (identiques dans les deux thèmes).
+  static const Color grey = Color(0xFF7E8A90); // 5 €
+  static const Color red = Color(0xFFC2473D); // 10 €
+  static const Color blue = Color(0xFF3A6EA8); // 20 €
+  static const Color orange = Color(0xFFD9822B); // 50 €
+  static const Color green = Color(0xFF3E8C5C); // 100 €
+  static const Color yellow = Color(0xFFB8932C); // 200 €
+  static const Color pink = Color(0xFF7A5A9E); // 500 € (violet)
+  static const Color cyan = Color(0xFF3C8D96);
 }
 
-class AppGradients {
-  static const LinearGradient hero = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF5B2EFF), Color(0xFF9B3DFF), Color(0xFFFF3D8B)],
-    stops: [0, 0.55, 1],
-  );
-  static const LinearGradient primary = LinearGradient(colors: [Color(0xFF6A3DFF), Color(0xFFB03DFF)]);
-  static const LinearGradient income = LinearGradient(colors: [Color(0xFF00C48C), Color(0xFF18C5F5)]);
-  static const LinearGradient expense = LinearGradient(colors: [Color(0xFFFF4069), Color(0xFFFF8A3D)]);
-  static const LinearGradient budget = LinearGradient(colors: [Color(0xFF6A3DFF), Color(0xFFFF3D8B)]);
-  static const LinearGradient over = LinearGradient(colors: [Color(0xFFFF4069), Color(0xFFFF8A3D)]);
-}
+/// Les sept couleurs des billets, du 5 € au 500 €.
+const List<Color> noteColors = [
+  AppColors.grey, AppColors.red, AppColors.blue, AppColors.orange, AppColors.green, AppColors.yellow, AppColors.pink,
+];
 
-/// Couleur de catégorie ravivée (les couleurs enregistrées en base restent inchangées).
-/// Les gris restent gris.
-Color vivid(int argb) {
+/// Couleur de billet la plus proche de la couleur d'une catégorie (celle enregistrée en base
+/// reste inchangée) : rouge, orange, ocre, vert, bleu, violet, ou gris si elle est terne.
+Color noteColor(int argb) {
   final hsl = HSLColor.fromColor(Color(argb));
-  if (hsl.saturation < 0.25) return Color(argb);
-  return hsl
-      .withSaturation(math.max(hsl.saturation, 0.85))
-      .withLightness(hsl.lightness.clamp(0.50, 0.60))
-      .toColor();
+  if (hsl.saturation < 0.22) return AppColors.grey;
+  final h = hsl.hue;
+  if (h < 18 || h >= 335) return AppColors.red;
+  if (h < 40) return AppColors.orange;
+  if (h < 68) return AppColors.yellow;
+  if (h < 165) return AppColors.green;
+  if (h < 195) return AppColors.cyan;
+  if (h < 250) return AppColors.blue;
+  if (h < 335) return AppColors.pink;
+  return AppColors.red;
 }
 
-/// Dégradé d'une pastille de catégorie : un peu plus clair en haut à gauche.
-LinearGradient tintGradient(Color c) {
-  final hsl = HSLColor.fromColor(c);
-  return LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      hsl.withLightness(math.min(hsl.lightness + 0.12, 0.78)).withHue((hsl.hue + 12) % 360).toColor(),
-      c,
-    ],
-  );
-}
+/// Teinte plus claire (encre diluée) d'une couleur de billet, pour les fonds.
+Color wash(Color c, [double amount = 0.16]) => Color.alphaBlend(c.withValues(alpha: amount), AppColors.card);
 
-/// Ombre douce et teintée des cartes (plus sombre et neutre en thème sombre).
-List<BoxShadow> softShadow([Color? color]) => AppColors.dark
-    ? [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 20, offset: const Offset(0, 8))]
-    : [
-        BoxShadow(color: (color ?? AppColors.primary).withValues(alpha: 0.07), blurRadius: 24, offset: const Offset(0, 10)),
-        BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 4, offset: const Offset(0, 1)),
-      ];
+/// Les cartes du style Billet n'ont pas d'ombre : un filet suffit. Gardé pour les anciens appels.
+List<BoxShadow> softShadow([Color? color]) => const [];
 
-/// Chiffres à chasse fixe : les montants animés ne « dansent » pas.
+/// Chiffres à chasse fixe : les montants qui changent ne « dansent » pas.
 const List<FontFeature> tabular = [FontFeature.tabularFigures()];
+
+/// Police du texte.
+const String appFont = 'Hanken';
+
+/// Police des montants et des titres (étroite, comme les chiffres d'un billet).
+const String displayFont = 'BigShoulders';
+
+/// Montant ou titre en Big Shoulders.
+TextStyle display(double size, {FontWeight weight = FontWeight.w800, Color? color, double height = 1}) => TextStyle(
+      fontFamily: displayFont,
+      fontSize: size,
+      fontWeight: weight,
+      height: height,
+      letterSpacing: 0.2,
+      color: color ?? AppColors.ink,
+    );
 
 const Map<String, IconData> categoryIcons = {
   'account_balance_rounded': Icons.account_balance_rounded,
@@ -218,13 +220,10 @@ const List<String> pickableIcons = [
 ];
 
 const List<int> categoryColors = [
-  0xFF3D7BFF, 0xFFFF3D6E, 0xFFFFB800, 0xFF00BFA6, 0xFF8A3DFF, 0xFFFF4FB8,
-  0xFF18C5F5, 0xFFFF7A2F, 0xFFC9853D, 0xFF5B6CFF, 0xFF16C964, 0xFF90A4AE,
+  0xFF7E8A90, 0xFFC2473D, 0xFF3A6EA8, 0xFFD9822B, 0xFF3E8C5C, 0xFFB8932C, 0xFF7A5A9E, 0xFF3C8D96,
 ];
 
 IconData iconFor(String key) => categoryIcons[key] ?? Icons.label_rounded;
-
-const String appFont = 'Jakarta';
 
 /// Thème Material assorti à [AppColors] (lit [AppColors.dark]).
 ThemeData buildTheme() {
@@ -232,19 +231,19 @@ ThemeData buildTheme() {
   final primary = AppColors.primary, bg = AppColors.bg, card = AppColors.card, ink = AppColors.ink;
   final muted = AppColors.muted, line = AppColors.line;
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF6A3DFF),
+    seedColor: AppColors.blue,
     brightness: dark ? Brightness.dark : Brightness.light,
   ).copyWith(
-    primary: primary,
-    onPrimary: Colors.white,
-    secondary: AppColors.pink,
+    primary: ink,
+    onPrimary: bg,
+    secondary: primary,
     surface: card,
     onSurface: ink,
     onSurfaceVariant: muted,
     outline: line,
     error: AppColors.red,
   );
-  final shape16 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+  final shape6 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
   const btnText = TextStyle(fontFamily: appFont, fontWeight: FontWeight.w700, fontSize: 15);
   final overlay = dark
       ? SystemUiOverlayStyle.light.copyWith(
@@ -265,7 +264,7 @@ ThemeData buildTheme() {
     scaffoldBackgroundColor: bg,
     canvasColor: card,
     cardColor: card,
-    splashFactory: InkSparkle.splashFactory,
+    splashFactory: InkRipple.splashFactory,
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
       foregroundColor: ink,
@@ -275,55 +274,54 @@ ThemeData buildTheme() {
       centerTitle: false,
       titleSpacing: 20,
       systemOverlayStyle: overlay,
-      titleTextStyle:
-          TextStyle(fontFamily: appFont, fontSize: 28, fontWeight: FontWeight.w800, color: ink, letterSpacing: -0.6),
+      titleTextStyle: TextStyle(fontFamily: displayFont, fontSize: 30, fontWeight: FontWeight.w800, color: ink, letterSpacing: 0.3),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: primary,
-        foregroundColor: Colors.white,
-        shape: shape16,
+        backgroundColor: ink,
+        foregroundColor: bg,
+        shape: shape6,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         textStyle: btnText,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: primary,
-        shape: shape16,
-        side: BorderSide(color: line, width: 1.5),
+        foregroundColor: ink,
+        shape: shape6,
+        side: BorderSide(color: AppColors.lineStrong, width: 1.2),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         textStyle: btnText,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: primary, shape: shape16, textStyle: btnText),
+      style: TextButton.styleFrom(foregroundColor: primary, shape: shape6, textStyle: btnText),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      titleTextStyle: TextStyle(fontFamily: appFont, fontSize: 20, fontWeight: FontWeight.w800, color: ink),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: AppColors.lineStrong)),
+      titleTextStyle: TextStyle(fontFamily: displayFont, fontSize: 26, fontWeight: FontWeight.w800, color: ink),
       contentTextStyle: TextStyle(fontFamily: appFont, fontSize: 15, color: ink, height: 1.4),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
       showDragHandle: false,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(10))),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: bg,
       hintStyle: TextStyle(color: muted),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-      focusedBorder:
-          OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: primary, width: 2)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: line)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: line)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: primary, width: 2)),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith((s) => Colors.white),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? primary : line),
-      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? bg : AppColors.lineStrong),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? ink : AppColors.panel),
+      trackOutlineColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? ink : AppColors.lineStrong),
     ),
     listTileTheme: ListTileThemeData(
       titleTextStyle: TextStyle(fontFamily: appFont, fontSize: 15, fontWeight: FontWeight.w600, color: ink),
@@ -332,12 +330,12 @@ ThemeData buildTheme() {
       textColor: ink,
     ),
     iconTheme: IconThemeData(color: ink),
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: ink),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: dark ? const Color(0xFF2A2D46) : const Color(0xFF12142B),
-      contentTextStyle: const TextStyle(fontFamily: appFont, color: Colors.white, fontWeight: FontWeight.w600),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: dark ? const Color(0xFF2B3A42) : const Color(0xFF1B2A33),
+      contentTextStyle: const TextStyle(fontFamily: appFont, color: Color(0xFFF3F6F1), fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     ),
     dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),

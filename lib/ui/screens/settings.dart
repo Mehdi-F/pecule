@@ -170,11 +170,7 @@ class SettingsScreen extends StatelessWidget {
               ]),
               const SectionTitle('AIDE'),
               AppCard(
-                gradient: LinearGradient(
-                    colors: AppColors.dark
-                        ? const [Color(0xFF241D45), Color(0xFF33182B)]
-                        : const [Color(0xFFF1ECFF), Color(0xFFFFEEF6)]),
-                shadow: false,
+                color: AppColors.panel,
                 child: Text(
                   'Le plus simple : télécharge tes relevés de compte PDF depuis l\'appli ou le site LCL '
                   '(Documents → Relevés de compte de dépôt) et importe-les ici, plusieurs à la fois si tu veux. '
@@ -182,7 +178,7 @@ class SettingsScreen extends StatelessWidget {
                   'Réimporter une période déjà importée ne crée pas de doublons (garde le même format d\'un import à l\'autre).\n\n'
                   'Pour lier un remboursement : ouvre une dépense (ou l\'entrée d\'argent), puis « Lier un remboursement ». '
                   'Les analyses et le budget comptent alors le montant net.',
-                  style: TextStyle(color: AppColors.dark ? const Color(0xFFC9C3E0) : const Color(0xFF5A5470), height: 1.45),
+                  style: TextStyle(color: AppColors.muted, height: 1.45),
                 ),
               ),
               const SectionTitle('ZONE SENSIBLE'),
@@ -203,9 +199,9 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Column(
                 children: [
-                  Floating(amplitude: 5, child: AppLogo(size: 56)),
+                  AppLogo(size: 56),
                   SizedBox(height: 10),
-                  Text('Pécule', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.ink)),
+                  Text('Pécule', style: display(24)),
                   Text('Tes données restent sur ce téléphone.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
                 ],
               ),
@@ -368,7 +364,7 @@ class RulesScreen extends StatelessWidget {
         final rules = store.sortedRules;
         return Scaffold(
           appBar: AppBar(
-            title: Text('Règles', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+            title: Text('Règles', style: display(26)),
           ),
           body: ListView.builder(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
@@ -439,21 +435,18 @@ class _ThemeChooser extends StatelessWidget {
                     margin: const EdgeInsets.all(4),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     decoration: BoxDecoration(
-                      gradient: store.themeMode == mode ? AppGradients.primary : null,
-                      color: store.themeMode == mode ? null : AppColors.bg,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: store.themeMode == mode
-                          ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))]
-                          : null,
+                      color: store.themeMode == mode ? AppColors.ink : AppColors.bg,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: store.themeMode == mode ? AppColors.ink : AppColors.line),
                     ),
                     child: Column(
                       children: [
-                        Icon(icon, color: store.themeMode == mode ? Colors.white : AppColors.muted),
+                        Icon(icon, color: store.themeMode == mode ? AppColors.bg : AppColors.muted),
                         const SizedBox(height: 6),
                         Text(label,
                             style: TextStyle(
                                 fontWeight: FontWeight.w700,
-                                color: store.themeMode == mode ? Colors.white : AppColors.ink)),
+                                color: store.themeMode == mode ? AppColors.bg : AppColors.ink)),
                       ],
                     ),
                   ),

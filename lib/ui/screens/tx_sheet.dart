@@ -170,7 +170,7 @@ class _TxSheetState extends State<TxSheet> {
                 const SizedBox(height: 12),
                 const SizedBox(height: 4),
                 Text(t.label, textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.ink)),
                 const SizedBox(height: 4),
                 _DatesRow(tx: t),
                 const SizedBox(height: 12),
@@ -179,12 +179,7 @@ class _TxSheetState extends State<TxSheet> {
                   signed: true,
                   duration: const Duration(milliseconds: 800),
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1,
-                    color: t.isExpense ? AppColors.ink : AppColors.green,
-                  ),
+                  style: display(52, color: t.isExpense ? AppColors.ink : AppColors.green),
                 ),
                 if (reimb > 0)
                   Text(

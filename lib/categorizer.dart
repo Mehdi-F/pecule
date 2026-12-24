@@ -17,10 +17,10 @@ const Map<String, String> groupLabels = {
 };
 
 const Map<String, int> groupColors = {
-  grpEssentiel: 0xFF6A3DFF,
-  grpPlaisir: 0xFFFF3D8B,
-  grpEpargne: 0xFF00C48C,
-  grpImprevu: 0xFFFFB800,
+  grpEssentiel: 0xFF3A6EA8,
+  grpPlaisir: 0xFFC2473D,
+  grpEpargne: 0xFF3E8C5C,
+  grpImprevu: 0xFFD9822B,
 };
 
 const Map<String, String> groupIcons = {

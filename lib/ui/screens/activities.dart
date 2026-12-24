@@ -1,18 +1,17 @@
-import 'dart:math' as math;
-
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../format.dart';
 import '../../store.dart';
 import '../import_flow.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'analysis.dart' show TxListScreen;
+import 'analysis.dart' show ParentCategoryScreen;
 import 'bank_sync.dart';
 import 'duplicates.dart';
 import 'tx_sheet.dart';
 
+/// Écran principal : le solde imprimé sur un billet, le mois par catégories, puis les jours en talons.
 class ActivitiesScreen extends StatelessWidget {
   const ActivitiesScreen({super.key});
 
@@ -24,21 +23,34 @@ class ActivitiesScreen extends StatelessWidget {
         final days = store.days();
         final dupCount = store.suspectedDuplicates().length;
         final canSync = store.bankConnected && !store.bankExpired;
-        final header = <Widget>[
-          const _BalanceCard(),
-          const _MonthStats(),
+
+        // En-tête puis jours, avec un titre à chaque changement de mois.
+        final items = <Object>[
+          const _Banknote(),
           if (dupCount > 0) _DuplicatesBanner(count: dupCount),
           if (store.pending.isNotEmpty) const _PendingCard(),
-          if (days.isNotEmpty) const SectionTitle('Historique'),
+          const _MonthSection(),
         ];
+        final now = DateTime.now();
+        int? lastMonth;
+        for (final d in days) {
+          final key = d.day.year * 12 + d.day.month;
+          if (key != lastMonth) {
+            final current = d.day.year == now.year && d.day.month == now.month;
+            items.add(SectionTitle(current ? 'Derniers jours' : monthTitle(d.day)));
+            lastMonth = key;
+          }
+          items.add(d);
+        }
+
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Activités'),
+            title: const Text('Pécule'),
             actions: [
               if (canSync)
                 RoundIconButton(
                   icon: Icons.sync_rounded,
-                  tooltip: 'Synchroniser',
+                  tooltip: 'Synchroniser avec la banque',
                   onPressed: store.syncing ? null : () => runBankSync(context),
                   child: SpinningIcon(Icons.sync_rounded, spinning: store.syncing),
                 ),
@@ -47,19 +59,20 @@ class ActivitiesScreen extends StatelessWidget {
                 tooltip: 'Importer un relevé',
                 onPressed: () => runImport(context),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
             ],
           ),
           body: days.isEmpty
               ? EmptyState(
                   icon: Icons.account_balance_wallet_rounded,
-                  leading: const AppLogo(size: 104),
+                  leading: const Rosette(size: 150),
                   title: 'Bienvenue dans Pécule',
-                  message: 'Importe tes relevés de compte PDF LCL (ou un CSV / OFX) pour commencer.',
+                  message: 'Importe tes relevés de compte PDF LCL (ou un CSV / OFX) pour commencer, '
+                      'ou restaure une sauvegarde.',
                   action: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      GradientButton(
+                      PrimaryButton(
                         onPressed: () => runImport(context),
                         icon: Icons.file_upload_rounded,
                         label: 'Importer un relevé',
@@ -74,25 +87,25 @@ class ActivitiesScreen extends StatelessWidget {
                   ),
                 )
               : RefreshIndicator(
-                  color: AppColors.primary,
+                  color: AppColors.ink,
                   backgroundColor: AppColors.card,
                   onRefresh: () async {
                     if (canSync) await runBankSync(context);
                   },
                   child: ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                    padding: EdgeInsets.fromLTRB(16, 6, 16, 24 + MediaQuery.paddingOf(context).bottom),
-                    itemCount: header.length + days.length,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                    itemCount: items.length,
                     itemBuilder: (context, i) {
-                      if (i < header.length) {
-                        return FadeSlideIn(delay: FadeSlideIn.stagger(i, stepMs: 70), child: header[i]);
+                      final it = items[i];
+                      if (it is DaySummary) {
+                        return Padding(
+                          key: ValueKey(it.day),
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _DayStub(day: it),
+                        );
                       }
-                      final d = days[i - header.length];
-                      return FadeSlideIn(
-                        key: ValueKey(d.day),
-                        delay: FadeSlideIn.stagger(i, stepMs: 70),
-                        child: _DayCard(day: d),
-                      );
+                      return it as Widget;
                     },
                   ),
                 ),
@@ -102,140 +115,88 @@ class ActivitiesScreen extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- solde
+// ---------------------------------------------------------------- billet du solde
 
-class _BalanceCard extends StatefulWidget {
-  const _BalanceCard();
+class _Banknote extends StatelessWidget {
+  const _Banknote();
 
-  @override
-  State<_BalanceCard> createState() => _BalanceCardState();
-}
-
-class _BalanceCardState extends State<_BalanceCard> with SingleTickerProviderStateMixin {
-  late final AnimationController _blobs =
-      AnimationController(vsync: this, duration: const Duration(seconds: 16))..repeat();
-
-  @override
-  void dispose() {
-    _blobs.dispose();
-    super.dispose();
-  }
-
-  /// Solde de fin de journée sur les 30 derniers jours (null sans solde connu).
-  List<int>? _last30() {
-    if (store.anchorDate == null || store.txs.isEmpty) return null;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final out = <int>[];
-    for (var i = 29; i >= 0; i--) {
-      final v = store.balanceAt(today.subtract(Duration(days: i)));
-      if (v == null) return null;
-      out.add(v);
-    }
-    return out;
-  }
-
-  // Écoute le store elle-même : la carte est créée en const dans la liste.
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
 
   Widget _build(BuildContext context) {
     final bal = store.currentBalance;
-    final series = _last30();
-    final r = BorderRadius.circular(30);
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month);
+    final parts = [
+      for (final t in store.totals(month, expenses: true)) (noteColor(t.category.color), t.cents),
+    ];
     final info = <String>[
-      if (store.pending.isNotEmpty && store.bookedBalance != null)
-        '${signedMoney(store.pendingTotal)} en attente',
       if (store.ebLastSync != null)
         store.bankExpired ? 'Accès bancaire expiré' : 'Synchro ${syncAgo(store.ebLastSync!)}',
-    ];
+      if (store.pending.isNotEmpty && store.bookedBalance != null)
+        store.pending.length == 1
+            ? '${store.pending.first.label} en attente (${signedMoney(store.pendingTotal)})'
+            : '${store.pending.length} opérations en attente (${signedMoney(store.pendingTotal)})',
+    ].join('. ');
+    final r = BorderRadius.circular(6);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: Pressable(
-        scale: 0.98,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: AppGradients.hero,
-            borderRadius: r,
-            boxShadow: [
-              BoxShadow(color: const Color(0xFF7B3DFF).withValues(alpha: 0.38), blurRadius: 32, offset: const Offset(0, 16)),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: r,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: () => editBalance(context),
-                splashColor: Colors.white24,
-                highlightColor: Colors.white10,
+      child: Semantics(
+        button: true,
+        label: bal == null ? 'Saisir le solde du compte' : 'Solde du compte : ${money(bal)}. Toucher pour le corriger.',
+        child: Pressable(
+          scale: 0.99,
+          child: Material(
+            color: AppColors.panel,
+            shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: AppColors.lineStrong)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => editBalance(context),
+              child: SizedBox(
+                height: 212,
                 child: Stack(
                   children: [
-                    Positioned.fill(
-                      child: RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _blobs,
-                          builder: (context, _) => CustomPaint(painter: _BlobPainter(_blobs.value)),
+                    const Positioned(left: 12, right: 12, top: 7, child: Microprint()),
+                    const Positioned(right: -44, top: -16, child: Rosette(size: 244)),
+                    Positioned(right: 30, top: 0, bottom: 0, child: SecurityThread(parts: parts)),
+                    Positioned(
+                      left: 18,
+                      top: 26,
+                      right: 120,
+                      child: Text(
+                        store.ebAccountName ?? 'Mon compte',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    Positioned(
+                      left: 18,
+                      right: 52,
+                      bottom: info.isEmpty ? 26 : 54,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: bal == null
+                            ? Text('Touche pour saisir ton solde', style: display(30))
+                            : AnimatedMoney(
+                                bal,
+                                style: display(62, color: bal < 0 ? AppColors.red : AppColors.ink, height: 0.95),
+                              ),
+                      ),
+                    ),
+                    if (info.isNotEmpty)
+                      Positioned(
+                        left: 18,
+                        right: 52,
+                        bottom: 14,
+                        child: Text(
+                          info,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.3),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Text('Solde du compte',
-                                    style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600, fontSize: 14)),
-                              ),
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle),
-                                child: const Icon(Icons.edit_rounded, color: Colors.white, size: 17),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          if (bal == null)
-                            const Text('Touche pour saisir ton solde',
-                                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800))
-                          else
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: AnimatedMoney(
-                                bal,
-                                style: const TextStyle(
-                                    color: Colors.white, fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: -1.2),
-                              ),
-                            ),
-                          if (info.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [for (final t in info) _GlassPill(t)],
-                            ),
-                          ],
-                          if (series != null) ...[
-                            const SizedBox(height: 14),
-                            _Sparkline(values: series),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                const Text('30 derniers jours',
-                                    style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
-                                const Spacer(),
-                                _GlassPill(signedMoney(series.last - series.first), strong: true),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -247,115 +208,10 @@ class _BalanceCardState extends State<_BalanceCard> with SingleTickerProviderSta
   }
 }
 
-class _GlassPill extends StatelessWidget {
-  final String text;
-  final bool strong;
-  const _GlassPill(this.text, {this.strong = false});
+// ---------------------------------------------------------------- mois
 
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: strong ? 0.24 : 0.16),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(text,
-            style: TextStyle(
-                color: Colors.white, fontSize: 12, fontWeight: strong ? FontWeight.w800 : FontWeight.w600, fontFeatures: tabular)),
-      );
-}
-
-/// Bulles lumineuses qui dérivent lentement derrière le solde.
-class _BlobPainter extends CustomPainter {
-  final double t;
-  _BlobPainter(this.t);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    void blob(double cx, double cy, double radius, Color color) {
-      final c = Offset(cx * size.width, cy * size.height);
-      final paint = Paint()
-        ..shader = RadialGradient(colors: [color, color.withValues(alpha: 0)])
-            .createShader(Rect.fromCircle(center: c, radius: radius));
-      canvas.drawCircle(c, radius, paint);
-    }
-
-    final a = t * 2 * math.pi;
-    blob(0.85 + 0.08 * math.cos(a), 0.15 + 0.10 * math.sin(a), size.width * 0.45, Colors.white.withValues(alpha: 0.22));
-    blob(0.10 + 0.10 * math.sin(a * 2), 0.95 + 0.06 * math.cos(a), size.width * 0.50, const Color(0xFFFFB86B).withValues(alpha: 0.30));
-    blob(0.55 + 0.15 * math.cos(a + 2), 0.55 + 0.12 * math.sin(a * 2 + 1), size.width * 0.30, const Color(0xFF3DE0FF).withValues(alpha: 0.18));
-  }
-
-  @override
-  bool shouldRepaint(_BlobPainter old) => old.t != t;
-}
-
-/// Courbe du solde, dessinée de gauche à droite à l'apparition.
-class _Sparkline extends StatelessWidget {
-  final List<int> values;
-  const _Sparkline({required this.values});
-
-  @override
-  Widget build(BuildContext context) {
-    final minV = values.reduce(math.min).toDouble();
-    final maxV = values.reduce(math.max).toDouble();
-    final pad = math.max((maxV - minV) * 0.15, 100.0);
-    return SizedBox(
-      height: 64,
-      child: LayoutBuilder(
-        builder: (context, c) => TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 1500),
-          curve: Curves.easeInOutCubic,
-          child: SizedBox(
-            width: c.maxWidth,
-            height: 64,
-            child: LineChart(
-              LineChartData(
-                minX: 0,
-                maxX: (values.length - 1).toDouble(),
-                minY: minV - pad,
-                maxY: maxV + pad,
-                gridData: const FlGridData(show: false),
-                titlesData: const FlTitlesData(show: false),
-                borderData: FlBorderData(show: false),
-                lineTouchData: const LineTouchData(enabled: false),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: [for (var i = 0; i < values.length; i++) FlSpot(i.toDouble(), values[i].toDouble())],
-                    isCurved: true,
-                    curveSmoothness: 0.3,
-                    preventCurveOverShooting: true,
-                    color: Colors.white,
-                    barWidth: 3,
-                    isStrokeCapRound: true,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.white.withValues(alpha: 0.35), Colors.white.withValues(alpha: 0)],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          builder: (context, t, child) => ClipRect(
-            child: Align(alignment: Alignment.centerLeft, widthFactor: math.max(t, 0.001), child: child),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------- mois en cours
-
-class _MonthStats extends StatelessWidget {
-  const _MonthStats();
+class _MonthSection extends StatelessWidget {
+  const _MonthSection();
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
@@ -363,92 +219,70 @@ class _MonthStats extends StatelessWidget {
   Widget _build(BuildContext context) {
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
-    final income = store.monthTotal(month, expenses: false);
     final spent = store.monthTotal(month, expenses: true);
-    final name = monthName(month).toLowerCase();
-    void open(bool expenses) => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => TxListScreen(
-            title: expenses ? 'Sorties de $name' : 'Entrées de $name',
-            month: month,
-            expenses: expenses,
-            where: (_) => true,
-          ),
-        ));
-    return Row(
+    final income = store.monthTotal(month, expenses: false);
+    final cats = store.totals(month, expenses: true).where((c) => c.cents > 0).take(5).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: _StatTile(
-            label: 'Entrées',
-            cents: income,
-            icon: Icons.south_west_rounded,
-            gradient: AppGradients.income,
-            onTap: () => open(false),
+        SectionTitle(
+          monthName(month),
+          trailing: Text(
+            '${money(spent)} sortis, ${money(income)} entrés',
+            style: TextStyle(fontSize: 13, color: AppColors.muted),
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _StatTile(
-            label: 'Sorties',
-            cents: spent,
-            icon: Icons.north_east_rounded,
-            gradient: AppGradients.expense,
-            onTap: () => open(true),
+        if (cats.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('Aucune dépense ce mois-ci pour l\'instant.', style: TextStyle(color: AppColors.muted)),
           ),
-        ),
+        for (final c in cats)
+          InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => ParentCategoryScreen(parent: c.category, month: month, expenses: true),
+            )),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
+              child: Row(
+                children: [
+                  _NoteSwatch(color: noteColor(c.category.color)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(c.category.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink)),
+                  ),
+                  Text(money(c.cents),
+                      style: TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink, fontFeatures: tabular)),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
-  final String label;
-  final int cents;
-  final IconData icon;
-  final LinearGradient gradient;
-  final VoidCallback onTap;
-  const _StatTile({required this.label, required this.cents, required this.icon, required this.gradient, required this.onTap});
+/// Petit rectangle à la couleur d'un billet, avec son cadre intérieur.
+class _NoteSwatch extends StatelessWidget {
+  final Color color;
+  const _NoteSwatch({required this.color});
 
   @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  gradient: gradient,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(color: gradient.colors.first.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4)),
-                  ],
-                ),
-                child: Icon(icon, color: Colors.white, size: 18),
-              ),
-              const SizedBox(width: 10),
-              Text(label, style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: AnimatedMoney(
-              cents,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.4),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(monthName(DateTime.now()), style: TextStyle(color: AppColors.muted, fontSize: 12)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+        width: 30,
+        height: 18,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(border: Border.all(color: Colors.white.withValues(alpha: 0.5))),
+        ),
+      );
 }
 
 // ---------------------------------------------------------------- bandeaux
@@ -461,11 +295,11 @@ class _DuplicatesBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = count > 1 ? 's' : '';
     return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DuplicatesScreen())),
       child: Row(
         children: [
-          const IconBubble(Icons.copy_all_rounded, color: AppColors.orange, size: 40, filled: true),
+          const IconBubble(Icons.copy_all_rounded, color: AppColors.orange, size: 36, filled: true),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -494,33 +328,22 @@ class _PendingCard extends StatelessWidget {
   Widget _build(BuildContext context) {
     final list = store.pending;
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const IconBubble(Icons.schedule_rounded, color: AppColors.yellow, size: 40, filled: true),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text('En attente', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
-              ),
+              Expanded(child: Text('En attente', style: display(22, weight: FontWeight.w700))),
               AmountChip(store.pendingTotal),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           for (final t in list)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  const SizedBox(width: 4),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(color: AppColors.yellow, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -535,15 +358,15 @@ class _PendingCard extends StatelessWidget {
                   ),
                   Text(signedMoney(t.amountCents),
                       style: TextStyle(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           fontFeatures: tabular,
                           color: t.isExpense ? AppColors.ink : AppColors.green)),
                 ],
               ),
             ),
           Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('Elles passeront dans tes opérations (et tes analyses) une fois comptabilisées par la banque.',
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Elles passeront dans tes opérations une fois comptabilisées par la banque.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35)),
           ),
         ],
@@ -552,118 +375,110 @@ class _PendingCard extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- jours
+// ---------------------------------------------------------------- jours en talons
 
-class _DayCard extends StatefulWidget {
+class _DayStub extends StatefulWidget {
   final DaySummary day;
-  const _DayCard({required this.day});
+  const _DayStub({required this.day});
 
   @override
-  State<_DayCard> createState() => _DayCardState();
+  State<_DayStub> createState() => _DayStubState();
 }
 
-class _DayCardState extends State<_DayCard> {
+class _DayStubState extends State<_DayStub> {
   bool _open = false;
 
   @override
   Widget build(BuildContext context) {
     final d = widget.day;
     final n = d.txs.length;
-    final preview = d.txs.take(4).toList();
-    return AppCard(
-      padding: EdgeInsets.zero,
+    final main = d.txs.isEmpty
+        ? null
+        : d.txs.reduce((a, b) => a.amountCents.abs() >= b.amountCents.abs() ? a : b);
+    final sub = <String>[
+      if (n > 1) 'et ${n - 1} autre${n > 2 ? 's' : ''}',
+      if (d.balanceCents != null) 'solde ${money(d.balanceCents!)}',
+    ].join(', ');
+    final weekday = DateFormat('EEE', 'fr_FR').format(d.day);
+    return Stub(
       onTap: () => setState(() => _open = !_open),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-            child: Row(
+      leading: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${d.day.day}', style: display(30)),
+            Text(weekday, style: TextStyle(fontSize: 11, color: AppColors.muted)),
+          ],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(dayHeading(d.day),
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink)),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: 18.0 * preview.length + 12,
-                            height: 30,
-                            child: Stack(
-                              children: [
-                                for (var i = 0; i < preview.length; i++)
-                                  Positioned(
-                                    left: 18.0 * i,
-                                    child: Container(
-                                      padding: const EdgeInsets.all(2),
-                                      decoration: BoxDecoration(
-                                          color: AppColors.card, borderRadius: BorderRadius.circular(12)),
-                                      child: CategoryAvatar(store.categoryOf(preview[i]), size: 26, filled: true),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text('$n opération${n > 1 ? 's' : ''}',
-                              style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
-                          AnimatedRotation(
-                            turns: _open ? 0.5 : 0,
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOutBack,
-                            child: Icon(Icons.expand_more_rounded, size: 20, color: AppColors.muted),
-                          ),
-                        ],
-                      ),
-                    ],
+                  child: Text(
+                    main?.label ?? 'Aucune opération',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink),
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (d.balanceCents != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Text(money(d.balanceCents!),
-                            style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: tabular,
-                                color: d.balanceCents! < 0 ? AppColors.red : AppColors.ink)),
-                      ),
-                    AmountChip(d.deltaCents),
-                  ],
+                const SizedBox(width: 8),
+                Text(
+                  signedMoney(d.deltaCents),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: tabular,
+                    color: d.deltaCents > 0 ? AppColors.green : AppColors.ink,
+                  ),
                 ),
               ],
             ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 340),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: !_open
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                    child: Column(
+            if (sub.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ),
+                    AnimatedRotation(
+                      turns: _open ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 220),
+                      child: Icon(Icons.expand_more_rounded, size: 18, color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: !_open
+                  ? const SizedBox(width: double.infinity)
+                  : Column(
                       children: [
-                        const Divider(indent: 8, endIndent: 8),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 8),
+                        Divider(color: AppColors.line),
                         for (var i = 0; i < d.txs.length; i++)
                           FadeSlideIn(
-                            delay: FadeSlideIn.stagger(i, stepMs: 45),
-                            duration: const Duration(milliseconds: 360),
-                            offset: 12,
+                            delay: FadeSlideIn.stagger(i),
                             child: TxTile(d.txs[i], onTap: () => showTxSheet(context, d.txs[i].id)),
                           ),
                       ],
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

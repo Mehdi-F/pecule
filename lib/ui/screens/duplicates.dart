@@ -19,7 +19,7 @@ class DuplicatesScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             title: Text('Doublons possibles',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                style: display(26)),
           ),
           body: pairs.isEmpty
               ? const EmptyState(

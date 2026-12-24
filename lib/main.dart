@@ -155,11 +155,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           );
         }
         if (snap.connectionState != ConnectionState.done) {
-          return const Scaffold(body: Center(child: Floating(child: AppLogo(size: 96))));
+          return const Scaffold(body: Center(child: Rosette(size: 160)));
         }
         const screens = [ActivitiesScreen(), AnalysisScreen(), SettingsScreen()];
         return Scaffold(
-          extendBody: true,
           body: Stack(
             fit: StackFit.expand,
             children: [
@@ -196,47 +195,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
-/// Barre de navigation flottante : l'onglet actif s'élargit en pastille dégradée.
+/// Barre de navigation : trois onglets texte, l'onglet actif posé sur une pastille de papier teinté.
 class _NavBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
   const _NavBar({required this.index, required this.onChanged});
 
-  static const _items = [
-    (Icons.receipt_long_rounded, 'Activités'),
-    (Icons.donut_large_rounded, 'Analyse'),
-    (Icons.tune_rounded, 'Réglages'),
-  ];
+  static const _items = ['Compte', 'Analyse', 'Réglages'];
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Container(
-          height: 66,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(33),
-            boxShadow: [
-              BoxShadow(color: AppColors.primary.withValues(alpha: 0.14), blurRadius: 30, offset: const Offset(0, 12)),
-              BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 6, offset: const Offset(0, 2)),
-            ],
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.bg,
+        border: Border(top: BorderSide(color: AppColors.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 62,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < _items.length; i++)
-                _NavItem(
-                  icon: _items[i].$1,
-                  label: _items[i].$2,
-                  selected: i == index,
-                  onTap: () => onChanged(i),
-                ),
+                _NavItem(label: _items[i], selected: i == index, onTap: () => onChanged(i)),
             ],
           ),
         ),
@@ -246,53 +228,35 @@ class _NavBar extends StatelessWidget {
 }
 
 class _NavItem extends StatelessWidget {
-  final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  const _NavItem({required this.icon, required this.label, required this.selected, required this.onTap});
+  const _NavItem({required this.label, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Pressable(
-      scale: 0.92,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 380),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.symmetric(horizontal: selected ? 18 : 22),
-          decoration: BoxDecoration(
-            gradient: selected ? AppGradients.primary : null,
-            borderRadius: BorderRadius.circular(25),
-            boxShadow: selected
-                ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 5))]
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedScale(
-                scale: selected ? 1.08 : 1,
-                duration: const Duration(milliseconds: 300),
-                child: Icon(icon, size: 23, color: selected ? Colors.white : AppColors.muted),
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppColors.panel : Colors.transparent,
+        borderRadius: BorderRadius.circular(5),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            constraints: const BoxConstraints(minWidth: 92, minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? AppColors.ink : AppColors.muted,
               ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutCubic,
-                child: selected
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Text(label,
-                            maxLines: 1,
-                            overflow: TextOverflow.fade,
-                            softWrap: false,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+            ),
           ),
         ),
       ),

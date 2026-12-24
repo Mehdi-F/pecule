@@ -531,7 +531,7 @@ class _BankAuthScreenState extends State<BankAuthScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.bankName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+        title: Text(widget.bankName, style: display(24)),
         bottom: _progress < 100
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(3),
