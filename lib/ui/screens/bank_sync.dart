@@ -37,12 +37,11 @@ Future<void> runBankSync(BuildContext context) async {
   try {
     final r = await store.syncBank();
     if (!context.mounted) return;
-    toast(
-      context,
-      r.added == 0
-          ? 'Déjà à jour.'
-          : '${r.added} nouvelle${r.added > 1 ? 's' : ''} opération${r.added > 1 ? 's' : ''}.',
-    );
+    final merged = store.takeMergeNotice();
+    final added = r.added == 0
+        ? 'Déjà à jour.'
+        : '${r.added} nouvelle${r.added > 1 ? 's' : ''} opération${r.added > 1 ? 's' : ''}.';
+    toast(context, merged == null ? added : '$added $merged.');
   } on EbException catch (e) {
     if (!context.mounted) return;
     await showDialog<void>(

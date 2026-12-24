@@ -188,6 +188,85 @@ void main() {
       expect(kept.note, 'note');
     });
 
+    /// Base telle que sur le téléphone : les doublons sont déjà là (anciennes versions),
+    /// la dernière synchro couvre les 10 derniers jours (doublons plus anciens hors période).
+    /// [lock] : verrou de synchro laissé en base.
+    Future<String> phoneLikeDb({String? lock}) async {
+      final path = newDbPath();
+      final a = await openStore(path);
+      await a.ingest(ParseResult(batch(), 'Banque'));
+      final settings = {
+        'last_cover': '2026-12-14',
+        'last_seen': 'eb|b28dc78d\neb|3cf765cd\neb|f3c3cc81',
+        'dup_ignored': '148-156',
+        if (lock != null) 'sync_lock': lock,
+      };
+      for (final e in settings.entries) {
+        await a.db.insert('settings', {'key': e.key, 'value': e.value}, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      expect(a.txs.length, 12);
+      await a.close();
+      return path;
+    }
+
+    test('au démarrage de l\'app, les doublons déjà en base sont fusionnés', () async {
+      final b = await openStore(await phoneLikeDb());
+      try {
+        expect(b.txs.length, 8);
+        expect(b.takeMergeNotice(), '4 doublons fusionnés');
+        expect(b.takeMergeNotice(), isNull);
+      } finally {
+        await b.close();
+      }
+    });
+
+    test('verrou laissé par l\'ancienne version tuée en pleine synchro : repris', () async {
+      final now = DateTime.now().toIso8601String();
+      final b = await openStore(await phoneLikeDb(lock: 'ancienne|$now|999999'));
+      try {
+        expect(b.txs.length, 8);
+      } finally {
+        await b.close();
+      }
+    });
+
+    test('verrou au format ancien (sans processus) : repris au bout de 3 minutes', () async {
+      final old = DateTime.now().subtract(const Duration(minutes: 4)).toIso8601String();
+      final b = await openStore(await phoneLikeDb(lock: 'ancienne|$old'));
+      try {
+        expect(b.txs.length, 8);
+      } finally {
+        await b.close();
+      }
+    });
+
+    test('verrou d\'une synchro en cours dans ce processus : respecté', () async {
+      final now = DateTime.now().toIso8601String();
+      final b = await openStore(await phoneLikeDb(lock: 'autre|$now|$pid'));
+      try {
+        expect(b.txs.length, 12); // pas de fusion pendant la synchro de l'autre
+      } finally {
+        await b.close();
+      }
+    });
+
+    test('après restauration d\'une sauvegarde puis redémarrage : fusionnés', () async {
+      final a = await openStore();
+      await a.ingest(ParseResult(batch(), 'Banque'));
+      final json = await a.exportJson();
+      await a.close();
+      final path = newDbPath();
+      final b = await openStore(path);
+      expect(await b.importJson(json), 12);
+      await b.close();
+      final c = await openStore(path);
+      try {
+        expect(c.txs.length, 8);
+      } finally {
+        await c.close();
+      }
+    });
+
     test('libellés LCL lisibles', () {
       expect(cleanLabel(annul), 'Dr Achat 2');
       expect(cleanLabel('Annul./regul. 0918915 Cb Dr Achat 2'), 'Dr Achat 2');

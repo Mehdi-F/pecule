@@ -63,7 +63,10 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  late final Future<void> _init = storeReady.then((_) => _autoSync());
+  late final Future<void> _init = storeReady.then((_) {
+    _mergeNotice();
+    _autoSync();
+  });
 
   /// Synchro discrète à l'ouverture si la dernière date de plus de 6 h.
   void _autoSync() {
@@ -71,7 +74,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final last = store.ebLastSync;
     if (!store.bankConnected || store.bankExpired) return;
     if (last != null && DateTime.now().difference(last) < const Duration(hours: 6)) return;
-    store.syncBank().catchError((_) => const ImportSummary(0, 0, 'Banque', false));
+    store
+        .syncBank()
+        .catchError((_) => const ImportSummary(0, 0, 'Banque', false))
+        .then((_) => _mergeNotice());
+  }
+
+  /// Signale les doublons fusionnés automatiquement (au démarrage, au retour dans l'app, après une synchro).
+  void _mergeNotice() {
+    final msg = store.takeMergeNotice();
+    if (msg == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg)));
+    });
   }
   int _index = 0;
   final AppLinks _appLinks = AppLinks();
@@ -93,6 +108,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     _init.then((_) async {
       await store.reload();
+      _mergeNotice();
       _autoSync();
     });
   }

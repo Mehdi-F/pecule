@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show pid;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, compute;
@@ -412,8 +413,10 @@ class Store extends ChangeNotifier {
 
   /// Verrou partagé en base entre l'app et la tâche de fond (deux isolates, deux copies
   /// des données en mémoire) : une seule synchro ou fusion de doublons à la fois.
-  /// Réentrant pour son propriétaire (chaque prise doit être libérée) ; un verrou de plus
-  /// de 10 minutes est considéré abandonné.
+  /// Réentrant pour son propriétaire (chaque prise doit être libérée).
+  /// Abandonné, donc repris : s'il date de plus de 3 minutes, ou s'il a été posé par un autre
+  /// processus (l'app tuée en pleine synchro, par une mise à jour par exemple : l'app et la tâche
+  /// de fond tournent toujours dans le même processus).
   Future<bool> acquireSyncLock() async {
     if (_lockDepth > 0) {
       _lockDepth++;
@@ -425,10 +428,12 @@ class Store extends ChangeNotifier {
       if (rows.isNotEmpty) {
         final parts = (rows.first['value'] as String).split('|');
         final at = parts.length > 1 ? DateTime.tryParse(parts[1]) : null;
-        final fresh = at != null && now.difference(at) < const Duration(minutes: 10);
-        if (parts.first != _instanceId && fresh) return false;
+        final ownerPid = parts.length > 2 ? int.tryParse(parts[2]) : null;
+        final fresh = at != null && now.difference(at) < const Duration(minutes: 3);
+        final deadOwner = ownerPid != null && ownerPid != pid;
+        if (parts.first != _instanceId && fresh && !deadOwner) return false;
       }
-      await txn.insert('settings', {'key': 'sync_lock', 'value': '$_instanceId|${now.toIso8601String()}'},
+      await txn.insert('settings', {'key': 'sync_lock', 'value': '$_instanceId|${now.toIso8601String()}|$pid'},
           conflictAlgorithm: ConflictAlgorithm.replace);
       return true;
     });
@@ -1045,8 +1050,19 @@ class Store extends ChangeNotifier {
       }
     }
     final merged = twins.length + pairs.length;
+    _mergedSinceNotice += merged;
     if (merged > 0 && notify) notifyListeners();
     return merged;
+  }
+
+  int _mergedSinceNotice = 0;
+
+  /// « 6 doublons fusionnés » s'il y en a eu depuis le dernier message, puis remis à zéro.
+  String? takeMergeNotice() {
+    final n = _mergedSinceNotice;
+    _mergedSinceNotice = 0;
+    if (n == 0) return null;
+    return n == 1 ? '1 doublon fusionné' : '$n doublons fusionnés';
   }
 
   /// Opération bancaire que la dernière synchro aurait dû renvoyer (dans sa période) mais n'a pas renvoyée.
