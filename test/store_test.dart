@@ -282,6 +282,11 @@ void main() {
       }
     });
 
+    test('une sauvegarde est reconnue, un relevé non', () async {
+      expect(isPeculeBackup(utf8.encode(await s.exportJson())), isTrue);
+      expect(isPeculeBackup(utf8.encode('Date;Libellé;Montant\n01/10/2026;CB CAFE;-2,50\n')), isFalse);
+    });
+
     test('un fichier qui n\'est pas une sauvegarde est refusé', () async {
       await expectLater(s.importJson('{"hello": 1}'), throwsA(isA<ImportException>()));
       await expectLater(s.importJson('pas du json'), throwsA(isA<ImportException>()));

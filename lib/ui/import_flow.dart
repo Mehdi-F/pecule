@@ -17,6 +17,16 @@ Future<void> runImport(BuildContext context) async {
   final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: true, allowMultiple: true);
   if (res == null || res.files.isEmpty || !context.mounted) return;
 
+  // Une sauvegarde Pécule choisie ici par erreur : on propose de la restaurer.
+  for (final f in res.files) {
+    final bytes = await _bytesOf(f);
+    if (bytes != null && isPeculeBackup(bytes)) {
+      if (context.mounted) await _restoreBytes(context, bytes);
+      return;
+    }
+  }
+  if (!context.mounted) return;
+
   var added = 0, duplicates = 0;
   var balanceUpdated = false;
   final errors = <String>[];
@@ -29,8 +39,7 @@ Future<void> runImport(BuildContext context) async {
   );
   for (final f in res.files) {
     try {
-      List<int>? bytes = f.bytes;
-      if (bytes == null && f.path != null) bytes = await File(f.path!).readAsBytes();
+      final bytes = await _bytesOf(f);
       if (bytes == null) throw const ImportException('fichier illisible');
       final r = await store.importBytes(bytes);
       added += r.added;
@@ -108,22 +117,32 @@ Future<void> runExport(BuildContext context) async {
   }
 }
 
-/// Restaure une sauvegarde JSON : remplace toutes les données après confirmation.
+Future<List<int>?> _bytesOf(PlatformFile f) async {
+  if (f.bytes != null) return f.bytes;
+  if (f.path != null) return File(f.path!).readAsBytes();
+  return null;
+}
+
+/// Restaure une sauvegarde JSON : remplace toutes les données (après confirmation s'il y en a).
 Future<void> runRestore(BuildContext context) async {
   final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
   if (res == null || res.files.isEmpty || !context.mounted) return;
-  final f = res.files.first;
-  List<int>? bytes = f.bytes;
-  if (bytes == null && f.path != null) bytes = await File(f.path!).readAsBytes();
+  final bytes = await _bytesOf(res.files.first);
   if (bytes == null || !context.mounted) return;
-  final ok = await confirmDialog(
-    context,
-    'Restaurer cette sauvegarde ?',
-    'Toutes les données actuelles de Pécule (opérations, catégories, règles, remboursements liés) '
-        'seront remplacées par celles du fichier. Ta clé et ta connexion bancaires ne changent pas.',
-    ok: 'Restaurer',
-  );
-  if (!ok || !context.mounted) return;
+  await _restoreBytes(context, bytes);
+}
+
+Future<void> _restoreBytes(BuildContext context, List<int> bytes) async {
+  if (store.txs.isNotEmpty) {
+    final ok = await confirmDialog(
+      context,
+      'Restaurer cette sauvegarde ?',
+      'Toutes les données actuelles de Pécule (opérations, catégories, règles, remboursements liés) '
+          'seront remplacées par celles du fichier. Ta clé et ta connexion bancaires ne changent pas.',
+      ok: 'Restaurer',
+    );
+    if (!ok || !context.mounted) return;
+  }
   try {
     final n = await store.importJson(utf8.decode(bytes, allowMalformed: true));
     if (context.mounted) toast(context, 'Sauvegarde restaurée : $n opérations.');

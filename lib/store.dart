@@ -1500,6 +1500,12 @@ class Store extends ChangeNotifier {
   }
 }
 
+/// Fichier de sauvegarde Pécule (export JSON), à distinguer d'un relevé bancaire.
+bool isPeculeBackup(List<int> bytes) {
+  final head = utf8.decode(bytes.take(600).toList(), allowMalformed: true).trimLeft();
+  return head.startsWith('{') && RegExp(r'"app"\s*:\s*"pecule"').hasMatch(head);
+}
+
 /// Retire des opérations en attente celles que la même réponse liste déjà comme comptabilisées.
 List<ParsedTx> dropBookedPending(List<ParsedTx> booked, List<ParsedTx> pending) {
   final pool = [...booked];
