@@ -14,17 +14,9 @@ Les builds sont toutes signées avec la même clé (imposée par `ci/patch_gradl
 
 ### Clé de signature
 
-Si les secrets GitHub `PECULE_KEYSTORE_B64` (keystore encodé en base64) et `PECULE_KEYSTORE_PASSWORD` existent (alias `pecule`, ou secret `PECULE_KEY_ALIAS`), la CI signe avec cette clé et vérifie son empreinte. Sinon elle utilise l'ancienne clé de dépannage `ci/debug.keystore` (mot de passe public, à retirer une fois la nouvelle clé en place).
+La CI signe avec la clé fournie par les secrets GitHub `PECULE_KEYSTORE_B64` (keystore encodé en base64) et `PECULE_KEYSTORE_PASSWORD` (alias `pecule`, ou secret `PECULE_KEY_ALIAS`), et vérifie son empreinte sur l'APK. Sans ces secrets, le build échoue. Aucune clé n'est dans le repo.
 
-Changer de clé oblige à désinstaller l'app : **exporter ses données avant** (Réglages → Sauvegarde), puis restaurer.
-
-```
-keytool -genkeypair -keystore pecule.jks -alias pecule -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Pecule"
-# PowerShell : copie le keystore en base64 dans le presse-papiers
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("pecule.jks")) | Set-Clipboard
-```
-
-Garde `pecule.jks` et son mot de passe en lieu sûr : sans eux, plus aucune mise à jour ne pourra s'installer par-dessus.
+Garde le fichier `.jks` et son mot de passe en lieu sûr : sans eux, plus aucune mise à jour ne pourra s'installer par-dessus. Changer de clé oblige à désinstaller l'app : **exporter ses données avant** (Réglages → Sauvegarde), puis restaurer.
 
 ## Importer ses opérations
 

@@ -36,6 +36,19 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/icon.png
+  # Plus Jakarta Sans (SIL Open Font License, voir assets/fonts/OFL.txt).
+  fonts:
+    - family: Jakarta
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
 
 # Icône de l'app (générée en CI par `dart run flutter_launcher_icons`).
 # Sources du logo : assets/icon/src (SVG + script).

@@ -4,7 +4,7 @@ Sans ça, chaque build GitHub Actions est signé avec une clé différente et An
 d'installer la mise à jour par-dessus la version existante.
 
 La clé vient des variables d'environnement PECULE_KEYSTORE / PECULE_KEYSTORE_PASSWORD /
-PECULE_KEY_ALIAS (secret GitHub, voir le workflow) ; à défaut, de l'ancienne clé ci/debug.keystore.
+PECULE_KEY_ALIAS (secrets GitHub, voir le workflow). Sans elles (build locale), clé debug de la machine.
 """
 import re
 import sys
@@ -19,10 +19,15 @@ if kts.exists():
     if 'create("pecule")' not in s:
         block = '''    signingConfigs {
         create("pecule") {
-            storeFile = file(System.getenv("PECULE_KEYSTORE") ?: "../../ci/debug.keystore")
-            storePassword = System.getenv("PECULE_KEYSTORE_PASSWORD") ?: "android"
-            keyAlias = System.getenv("PECULE_KEY_ALIAS") ?: "androiddebugkey"
-            keyPassword = System.getenv("PECULE_KEYSTORE_PASSWORD") ?: "android"
+            val ks = System.getenv("PECULE_KEYSTORE")
+            if (ks != null) {
+                storeFile = file(ks)
+                storePassword = System.getenv("PECULE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PECULE_KEY_ALIAS") ?: "pecule"
+                keyPassword = System.getenv("PECULE_KEYSTORE_PASSWORD")
+            } else {
+                initWith(getByName("debug"))
+            }
         }
     }
 
@@ -40,10 +45,14 @@ elif groovy.exists():
     if "pecule {" not in s:
         block = """    signingConfigs {
         pecule {
-            storeFile file(System.getenv('PECULE_KEYSTORE') ?: '../../ci/debug.keystore')
-            storePassword System.getenv('PECULE_KEYSTORE_PASSWORD') ?: 'android'
-            keyAlias System.getenv('PECULE_KEY_ALIAS') ?: 'androiddebugkey'
-            keyPassword System.getenv('PECULE_KEYSTORE_PASSWORD') ?: 'android'
+            if (System.getenv('PECULE_KEYSTORE')) {
+                storeFile file(System.getenv('PECULE_KEYSTORE'))
+                storePassword System.getenv('PECULE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PECULE_KEY_ALIAS') ?: 'pecule'
+                keyPassword System.getenv('PECULE_KEYSTORE_PASSWORD')
+            } else {
+                initWith signingConfigs.debug
+            }
         }
     }
 

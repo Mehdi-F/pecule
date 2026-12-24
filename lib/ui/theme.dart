@@ -1,17 +1,74 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Palette : fond clair et calme, accents très vifs (violet électrique → rose).
 class AppColors {
-  static const Color bg = Color(0xFFEEF1F8);
+  static const Color bg = Color(0xFFF4F5FB);
   static const Color card = Colors.white;
-  static const Color primary = Color(0xFF5B5FEF);
-  static const Color ink = Color(0xFF1B2140);
-  static const Color muted = Color(0xFF6B7393);
-  static const Color line = Color(0xFFE6E9F2);
-  static const Color red = Color(0xFFE5395B);
-  static const Color redBg = Color(0xFFFDE7EC);
-  static const Color green = Color(0xFF1E9E63);
-  static const Color greenBg = Color(0xFFE3F6EC);
+  static const Color primary = Color(0xFF6A3DFF);
+  static const Color primarySoft = Color(0xFFEFEAFF);
+  static const Color pink = Color(0xFFFF3D8B);
+  static const Color orange = Color(0xFFFF8A3D);
+  static const Color yellow = Color(0xFFFFB800);
+  static const Color cyan = Color(0xFF18C5F5);
+  static const Color blue = Color(0xFF3D7BFF);
+  static const Color ink = Color(0xFF12142B);
+  static const Color muted = Color(0xFF7C809B);
+  static const Color line = Color(0xFFECEEF6);
+  static const Color red = Color(0xFFFF4069);
+  static const Color redBg = Color(0xFFFFE8EE);
+  static const Color green = Color(0xFF00C48C);
+  static const Color greenBg = Color(0xFFDDF8EE);
 }
+
+class AppGradients {
+  static const LinearGradient hero = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF5B2EFF), Color(0xFF9B3DFF), Color(0xFFFF3D8B)],
+    stops: [0, 0.55, 1],
+  );
+  static const LinearGradient primary = LinearGradient(colors: [Color(0xFF6A3DFF), Color(0xFFB03DFF)]);
+  static const LinearGradient income = LinearGradient(colors: [Color(0xFF00C48C), Color(0xFF18C5F5)]);
+  static const LinearGradient expense = LinearGradient(colors: [Color(0xFFFF4069), Color(0xFFFF8A3D)]);
+  static const LinearGradient budget = LinearGradient(colors: [Color(0xFF6A3DFF), Color(0xFFFF3D8B)]);
+  static const LinearGradient over = LinearGradient(colors: [Color(0xFFFF4069), Color(0xFFFF8A3D)]);
+}
+
+/// Couleur de catégorie ravivée (les couleurs enregistrées en base restent inchangées).
+/// Les gris restent gris.
+Color vivid(int argb) {
+  final hsl = HSLColor.fromColor(Color(argb));
+  if (hsl.saturation < 0.25) return Color(argb);
+  return hsl
+      .withSaturation(math.max(hsl.saturation, 0.85))
+      .withLightness(hsl.lightness.clamp(0.50, 0.60))
+      .toColor();
+}
+
+/// Dégradé d'une pastille de catégorie : un peu plus clair en haut à gauche.
+LinearGradient tintGradient(Color c) {
+  final hsl = HSLColor.fromColor(c);
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      hsl.withLightness(math.min(hsl.lightness + 0.12, 0.78)).withHue((hsl.hue + 12) % 360).toColor(),
+      c,
+    ],
+  );
+}
+
+/// Ombre douce et teintée des cartes.
+List<BoxShadow> softShadow([Color color = AppColors.primary]) => [
+      BoxShadow(color: color.withValues(alpha: 0.07), blurRadius: 24, offset: const Offset(0, 10)),
+      BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 4, offset: const Offset(0, 1)),
+    ];
+
+/// Chiffres à chasse fixe : les montants animés ne « dansent » pas.
+const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
 const Map<String, IconData> categoryIcons = {
   'account_balance_rounded': Icons.account_balance_rounded,
@@ -153,32 +210,110 @@ const List<String> pickableIcons = [
 ];
 
 const List<int> categoryColors = [
-  0xFF5B7FEF, 0xFFF03E5E, 0xFFFFB300, 0xFF26A69A, 0xFF8E5BD8, 0xFFEC6FB3,
-  0xFF00B8D4, 0xFFFF7043, 0xFFB78763, 0xFF7286C2, 0xFF20C05C, 0xFF90A4AE,
+  0xFF3D7BFF, 0xFFFF3D6E, 0xFFFFB800, 0xFF00BFA6, 0xFF8A3DFF, 0xFFFF4FB8,
+  0xFF18C5F5, 0xFFFF7A2F, 0xFFC9853D, 0xFF5B6CFF, 0xFF16C964, 0xFF90A4AE,
 ];
 
 IconData iconFor(String key) => categoryIcons[key] ?? Icons.label_rounded;
 
+const String appFont = 'Jakarta';
+
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: AppColors.primary).copyWith(
     primary: AppColors.primary,
+    onPrimary: Colors.white,
+    secondary: AppColors.pink,
     surface: Colors.white,
+    onSurface: AppColors.ink,
+    error: AppColors.red,
   );
+  final shape16 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+  const btnText = TextStyle(fontFamily: appFont, fontWeight: FontWeight.w700, fontSize: 15);
   return ThemeData(
     useMaterial3: true,
+    fontFamily: appFont,
     colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.bg,
+    splashFactory: InkSparkle.splashFactory,
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.bg,
       foregroundColor: AppColors.ink,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      centerTitle: true,
-      titleTextStyle: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink),
+      centerTitle: false,
+      titleSpacing: 20,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        systemNavigationBarColor: AppColors.bg,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      titleTextStyle: TextStyle(
+          fontFamily: appFont, fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.6),
     ),
-    navigationBarTheme: NavigationBarThemeData(
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        shape: shape16,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        textStyle: btnText,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        shape: shape16,
+        side: const BorderSide(color: AppColors.line, width: 1.5),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        textStyle: btnText,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: AppColors.primary, shape: shape16, textStyle: btnText),
+    ),
+    dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
-      indicatorColor: AppColors.primary.withValues(alpha: 0.12),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: const TextStyle(fontFamily: appFont, fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink),
     ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: false,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: AppColors.bg,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => Colors.white),
+      trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? AppColors.primary : AppColors.line),
+      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+    ),
+    listTileTheme: const ListTileThemeData(
+      titleTextStyle: TextStyle(fontFamily: appFont, fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink),
+      subtitleTextStyle: TextStyle(fontFamily: appFont, fontSize: 13, color: AppColors.muted),
+      iconColor: AppColors.muted,
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.primary),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: AppColors.ink,
+      contentTextStyle: const TextStyle(fontFamily: appFont, color: Colors.white, fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    ),
+    dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1, space: 1),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: ZoomPageTransitionsBuilder(),
+    }),
   );
 }

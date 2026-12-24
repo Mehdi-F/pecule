@@ -23,18 +23,21 @@ class SettingsScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(title: const Text('Réglages')),
           body: ListView(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
               const SectionTitle('DONNÉES'),
               _Group(children: [
                 _Item(
                   icon: Icons.file_upload_outlined,
+                  color: AppColors.blue,
                   title: 'Importer un relevé',
                   subtitle: 'Relevé PDF LCL, CSV ou OFX · ${store.txs.length} opérations',
                   onTap: () => runImport(context),
                 ),
                 _Item(
                   icon: Icons.account_balance_wallet_outlined,
+                  color: AppColors.cyan,
                   title: 'Solde actuel',
                   subtitle: bal == null ? 'Non renseigné' : money(bal),
                   onTap: () => editBalance(context),
@@ -44,6 +47,7 @@ class SettingsScreen extends StatelessWidget {
               _Group(children: [
                 _Item(
                   icon: Icons.save_alt_rounded,
+                  color: AppColors.green,
                   title: 'Exporter mes données',
                   subtitle: store.lastExport == null
                       ? 'Jamais exporté · catégories, notes, remboursements, règles'
@@ -52,6 +56,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 _Item(
                   icon: Icons.restore_rounded,
+                  color: AppColors.green,
                   title: 'Restaurer une sauvegarde',
                   subtitle: 'Remplace les données par celles d\'un fichier exporté',
                   onTap: () => runRestore(context),
@@ -61,6 +66,7 @@ class SettingsScreen extends StatelessWidget {
               _Group(children: [
                 _Item(
                   icon: Icons.sync_rounded,
+                  color: AppColors.primary,
                   title: 'Synchro avec ma banque',
                   subtitle: !store.hasBankApp
                       ? 'Non configurée · via Enable Banking'
@@ -75,8 +81,8 @@ class SettingsScreen extends StatelessWidget {
               const SectionTitle('AUTOMATIQUE'),
               _Group(children: [
                 SwitchListTile(
-                  secondary: const Icon(Icons.notifications_active_outlined, color: AppColors.primary),
-                  title: const Text('Solde chaque matin', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+                  secondary: const IconBubble(Icons.notifications_active_rounded, color: AppColors.orange, size: 40),
+                  title: const Text('Solde chaque matin', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
                   subtitle: Text(store.dailyNotif
                       ? 'Synchro + notification vers ${store.dailyNotifHour} h'
                       : 'Synchro automatique et notification de ton solde'),
@@ -86,12 +92,14 @@ class SettingsScreen extends StatelessWidget {
                 if (store.dailyNotif) ...[
                   _Item(
                     icon: Icons.schedule_rounded,
+                  color: AppColors.orange,
                     title: 'Heure de la notification',
                     subtitle: '${store.dailyNotifHour} h (Android peut la décaler de quelques minutes)',
                     onTap: () => _pickHour(context),
                   ),
                   _Item(
                     icon: Icons.play_circle_outline_rounded,
+                  color: AppColors.orange,
                     title: 'Tester maintenant',
                     subtitle: 'Synchronise et envoie la notification tout de suite',
                     onTap: () async {
@@ -101,7 +109,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const _BatteryItem(),
                   ListTile(
-                    leading: const Icon(Icons.history_rounded, color: AppColors.muted),
+                    leading: const IconBubble(Icons.history_rounded, color: AppColors.muted, size: 40),
                     title: const Text('Dernier passage en arrière-plan', style: TextStyle(fontSize: 14)),
                     subtitle: Text(store.bgLastRun == null
                         ? 'Pas encore (le premier passage a lieu dans l\'heure qui suit)'
@@ -109,8 +117,8 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ],
                 SwitchListTile(
-                  secondary: const Icon(Icons.work_outline_rounded, color: AppColors.primary),
-                  title: const Text('Salaire de fin de mois', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+                  secondary: const IconBubble(Icons.work_rounded, color: AppColors.orange, size: 40),
+                  title: const Text('Salaire de fin de mois', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
                   subtitle: Text(store.salaryShift
                       ? 'Reçu à partir du ${store.salaryShiftDay} : compté dans le mois suivant'
                       : 'Compter le salaire reçu en fin de mois dans le mois suivant'),
@@ -120,6 +128,7 @@ class SettingsScreen extends StatelessWidget {
                 if (store.salaryShift)
                   _Item(
                     icon: Icons.event_rounded,
+                  color: AppColors.orange,
                     title: 'À partir du…',
                     subtitle: 'Le ${store.salaryShiftDay} du mois',
                     onTap: () => _pickShiftDay(context),
@@ -129,24 +138,28 @@ class SettingsScreen extends StatelessWidget {
               _Group(children: [
                 _Item(
                   icon: Icons.pie_chart_outline_rounded,
+                  color: AppColors.pink,
                   title: 'Budget mensuel',
                   subtitle: store.budgetCents == null ? 'Non défini' : money(store.budgetCents!),
                   onTap: () => editBudget(context),
                 ),
                 _Item(
                   icon: Icons.category_outlined,
+                  color: AppColors.pink,
                   title: 'Nouvelle catégorie',
                   subtitle: '${store.categories.length} catégories',
                   onTap: () => createCategoryDialog(context),
                 ),
                 _Item(
                   icon: Icons.copy_all_rounded,
+                  color: AppColors.yellow,
                   title: 'Doublons possibles',
                   subtitle: '${store.suspectedDuplicates().length} à vérifier',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DuplicatesScreen())),
                 ),
                 _Item(
                   icon: Icons.rule_rounded,
+                  color: AppColors.pink,
                   title: 'Règles de catégorisation',
                   subtitle: '$userRules perso · ${store.rules.length - userRules} par défaut',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RulesScreen())),
@@ -154,6 +167,8 @@ class SettingsScreen extends StatelessWidget {
               ]),
               const SectionTitle('AIDE'),
               const AppCard(
+                gradient: LinearGradient(colors: [Color(0xFFF1ECFF), Color(0xFFFFEEF6)]),
+                shadow: false,
                 child: Text(
                   'Le plus simple : télécharge tes relevés de compte PDF depuis l\'appli ou le site LCL '
                   '(Documents → Relevés de compte de dépôt) et importe-les ici, plusieurs à la fois si tu veux. '
@@ -161,7 +176,7 @@ class SettingsScreen extends StatelessWidget {
                   'Réimporter une période déjà importée ne crée pas de doublons (garde le même format d\'un import à l\'autre).\n\n'
                   'Pour lier un remboursement : ouvre une dépense (ou l\'entrée d\'argent), puis « Lier un remboursement ». '
                   'Les analyses et le budget comptent alors le montant net.',
-                  style: TextStyle(color: AppColors.muted, height: 1.4),
+                  style: TextStyle(color: Color(0xFF5A5470), height: 1.45),
                 ),
               ),
               const SectionTitle('ZONE SENSIBLE'),
@@ -182,9 +197,9 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 12),
               const Column(
                 children: [
-                  AppLogo(size: 48),
-                  SizedBox(height: 8),
-                  Text('Pécule', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  Floating(amplitude: 5, child: AppLogo(size: 56)),
+                  SizedBox(height: 10),
+                  Text('Pécule', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.ink)),
                   Text('Tes données restent sur ce téléphone.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
                 ],
               ),
@@ -231,8 +246,8 @@ class _BatteryItemState extends State<_BatteryItem> {
   Widget build(BuildContext context) {
     final ok = _ok ?? false;
     return ListTile(
-      leading: Icon(ok ? Icons.battery_full_rounded : Icons.battery_alert_rounded,
-          color: ok ? AppColors.green : AppColors.red),
+      leading: IconBubble(ok ? Icons.battery_full_rounded : Icons.battery_alert_rounded,
+          color: ok ? AppColors.green : AppColors.red, size: 40),
       title: Text(ok ? 'Arrière-plan autorisé' : 'Autoriser en arrière-plan',
           style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
       subtitle: Text(ok
@@ -304,7 +319,7 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppCard(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(children: children),
       );
 }
@@ -315,14 +330,23 @@ class _Item extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool danger;
-  const _Item({required this.icon, required this.title, required this.subtitle, required this.onTap, this.danger = false});
+  final Color color;
+  const _Item({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.danger = false,
+    this.color = AppColors.primary,
+  });
 
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon, color: danger ? AppColors.red : AppColors.primary),
-        title: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: danger ? AppColors.red : AppColors.ink)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        leading: IconBubble(icon, color: danger ? AppColors.red : color, size: 40),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: danger ? AppColors.red : AppColors.ink)),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
         onTap: onTap,
       );
 }
@@ -338,7 +362,7 @@ class RulesScreen extends StatelessWidget {
         final rules = store.sortedRules;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Règles', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink)),
+            title: const Text('Règles', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
           ),
           body: ListView.builder(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),

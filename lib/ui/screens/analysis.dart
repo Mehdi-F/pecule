@@ -12,7 +12,7 @@ import 'tx_sheet.dart';
 
 /// Nuances de vert pour les entrées (une couleur par sous-catégorie).
 const List<int> _incomeShades = [
-  0xFF34C759, 0xFF1E9E63, 0xFF7ED957, 0xFF0F7A4A, 0xFFA8E6A1, 0xFF4FB286, 0xFF2BB673, 0xFFB7EFC5,
+  0xFF00C48C, 0xFF18C5F5, 0xFF3DDC84, 0xFF00A6A6, 0xFF7BE495, 0xFF3D7BFF, 0xFF2BB673, 0xFF5CE1E6,
 ];
 
 DateTime _monthOf(DateTime d) => DateTime(d.year, d.month);
@@ -75,12 +75,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           ];
         } else if (expenses) {
           final tops = store.totals(_month, expenses: true);
-          slices = [for (final c in tops) _Slice(c.cents, Color(c.category.color), c.category.icon)];
+          slices = [for (final c in tops) _Slice(c.cents, vivid(c.category.color), c.category.icon)];
           rows = [
             for (final c in tops)
               _AmountRow(
                 icon: c.category.icon,
-                color: Color(c.category.color),
+                color: vivid(c.category.color),
                 title: c.category.name,
                 cents: c.cents,
                 count: c.count,
@@ -113,7 +113,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             for (final c in zeros)
               _AmountRow(
                 icon: c.icon,
-                color: const Color(0xFF34C759),
+                color: AppColors.green,
                 title: c.name,
                 cents: 0,
                 count: 0,
@@ -123,13 +123,15 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           ];
         }
 
+        final viewKey = '${_month.year}-${_month.month}-$_mode-$_view';
         return Scaffold(
           appBar: AppBar(title: const Text('Analyse')),
           body: ListView(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            padding: EdgeInsets.fromLTRB(16, 6, 16, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
               AppCard(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
                 child: Column(
                   children: [
                     MonthBar(month: _month, onChanged: (m) => setState(() => _month = m)),
@@ -148,7 +150,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                             style: TextStyle(color: AppColors.muted)),
                       )
                     else
-                      _Donut(slices: slices, total: total, expenses: expenses),
+                      _Donut(key: ValueKey(viewKey), slices: slices, total: total, expenses: expenses),
                     if (expenses) ...[
                       const SizedBox(height: 16),
                       SizedBox(
@@ -168,7 +170,16 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               if (rows.isNotEmpty)
                 AppCard(
                   padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                  child: Column(children: _divided(rows)),
+                  child: Column(children: [
+                    for (var i = 0; i < rows.length; i++)
+                      FadeSlideIn(
+                        key: ValueKey('$viewKey-$i'),
+                        delay: FadeSlideIn.stagger(i, stepMs: 50),
+                        duration: const Duration(milliseconds: 420),
+                        offset: 14,
+                        child: rows[i],
+                      ),
+                  ]),
                 ),
             ],
           ),
@@ -188,10 +199,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 }
 
 List<Widget> _divided(List<Widget> rows) => [
-      for (var i = 0; i < rows.length; i++) ...[
-        if (i > 0) const Divider(height: 1, indent: 64, color: AppColors.line),
-        rows[i],
-      ],
+      for (var i = 0; i < rows.length; i++)
+        FadeSlideIn(delay: FadeSlideIn.stagger(i, stepMs: 50), duration: const Duration(milliseconds: 420), offset: 14, child: rows[i]),
     ];
 
 /// Barre de mois ← Octobre 2026 →
@@ -202,20 +211,35 @@ class MonthBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget arrow(IconData icon, int delta) => Pressable(
+          scale: 0.88,
+          child: Material(
+            color: AppColors.bg,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => onChanged(DateTime(month.year, month.month + delta)),
+              child: SizedBox(width: 42, height: 42, child: Icon(icon, color: AppColors.ink, size: 22)),
+            ),
+          ),
+        );
     return Row(
       children: [
-        IconButton(
-          onPressed: () => onChanged(DateTime(month.year, month.month - 1)),
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
+        arrow(Icons.chevron_left_rounded, -1),
         Expanded(
-          child: Text(monthTitle(month), textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: AppColors.ink)),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: ScaleTransition(scale: Tween(begin: 0.85, end: 1.0).animate(a), child: child),
+            ),
+            child: Text(monthTitle(month),
+                key: ValueKey(month),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          ),
         ),
-        IconButton(
-          onPressed: () => onChanged(DateTime(month.year, month.month + 1)),
-          icon: const Icon(Icons.arrow_forward_rounded),
-        ),
+        arrow(Icons.chevron_right_rounded, 1),
       ],
     );
   }
@@ -232,7 +256,7 @@ class _Donut extends StatelessWidget {
   final List<_Slice> slices;
   final int total;
   final bool expenses;
-  const _Donut({required this.slices, required this.total, required this.expenses});
+  const _Donut({super.key, required this.slices, required this.total, required this.expenses});
 
   @override
   Widget build(BuildContext context) {
@@ -241,33 +265,47 @@ class _Donut extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          PieChart(
-            PieChartData(
-              startDegreeOffset: -90,
-              sectionsSpace: 2,
-              centerSpaceRadius: 84,
-              pieTouchData: PieTouchData(enabled: false),
-              sections: [
-                for (final s in slices)
-                  PieChartSectionData(
-                    value: s.cents.toDouble(),
-                    color: s.color,
-                    radius: 30,
-                    showTitle: false,
-                    badgeWidget: total > 0 && s.cents / total >= 0.07
-                        ? Icon(iconFor(s.icon), size: 16, color: Colors.white)
-                        : null,
-                    badgePositionPercentageOffset: 0.5,
+          // Entrée en rotation + zoom à chaque changement de mois ou de vue.
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.easeOutCubic,
+            builder: (context, t, _) => Opacity(
+              opacity: t.clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: 0.82 + 0.18 * t,
+                child: PieChart(
+                  PieChartData(
+                    startDegreeOffset: -90 - 140 * (1 - t),
+                    sectionsSpace: 3,
+                    centerSpaceRadius: 82,
+                    pieTouchData: PieTouchData(enabled: false),
+                    sections: [
+                      for (final s in slices)
+                        PieChartSectionData(
+                          value: s.cents.toDouble(),
+                          color: s.color,
+                          radius: 26 + 8 * t,
+                          showTitle: false,
+                          badgeWidget: total > 0 && s.cents / total >= 0.07
+                              ? Icon(iconFor(s.icon), size: 16, color: Colors.white)
+                              : null,
+                          badgePositionPercentageOffset: 0.5,
+                        ),
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
           ),
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(money(total), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink)),
-              const SizedBox(height: 4),
-              Text(expenses ? 'Sorties d\'argent' : 'Entrées d\'argent', style: const TextStyle(color: AppColors.muted)),
+              AnimatedMoney(total,
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.6)),
+              const SizedBox(height: 2),
+              Text(expenses ? 'Sorties d\'argent' : 'Entrées d\'argent',
+                  style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
             ],
           ),
         ],
@@ -288,9 +326,11 @@ class _BudgetCard extends StatelessWidget {
         onTap: () => editBudget(context),
         child: const Row(
           children: [
-            Icon(Icons.pie_chart_rounded, color: AppColors.muted),
-            SizedBox(width: 10),
-            Expanded(child: Text('Définir un budget mensuel', style: TextStyle(fontWeight: FontWeight.w600))),
+            IconBubble(Icons.flag_rounded, color: AppColors.primary, size: 40, filled: true),
+            SizedBox(width: 12),
+            Expanded(
+                child: Text('Définir un budget mensuel',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink))),
             Icon(Icons.chevron_right_rounded, color: AppColors.muted),
           ],
         ),
@@ -304,41 +344,65 @@ class _BudgetCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.pie_chart_rounded, color: AppColors.muted),
-              const SizedBox(width: 8),
-              const Text('Budget', style: TextStyle(color: AppColors.muted, fontSize: 16)),
+              IconBubble(Icons.flag_rounded, color: over ? AppColors.red : AppColors.primary, size: 36, filled: true),
+              const SizedBox(width: 10),
+              const Text('Budget', style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w700)),
               const Spacer(),
-              Text.rich(TextSpan(children: [
-                TextSpan(text: money(spent), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
-                TextSpan(text: ' / ${money(budget)}', style: const TextStyle(color: AppColors.muted)),
-              ]), style: const TextStyle(fontSize: 16)),
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: money(spent), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  TextSpan(text: ' / ${money(budget)}', style: const TextStyle(color: AppColors.muted)),
+                ]),
+                style: const TextStyle(fontSize: 15, fontFeatures: tabular),
+              ),
             ],
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: ratio.clamp(0.0, 1.0),
-                    minHeight: 10,
-                    backgroundColor: AppColors.line,
-                    color: over ? AppColors.red : AppColors.primary,
+          const SizedBox(height: 16),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: ratio.clamp(0.0, 1.0)),
+            duration: const Duration(milliseconds: 1200),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, _) => Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 12,
+                    decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(8)),
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: v,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: over ? AppGradients.over : AppGradients.budget,
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: [
+                            BoxShadow(
+                                color: (over ? AppColors.red : AppColors.primary).withValues(alpha: 0.35),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3)),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Text('${(ratio * 100).round()} %',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: over ? AppColors.red : AppColors.ink)),
-            ],
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 52,
+                  child: Text('${(v * 100 * (ratio > 1 ? ratio : 1)).round()} %',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800, fontFeatures: tabular, color: over ? AppColors.red : AppColors.ink)),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
               over ? 'Dépassé de ${money(spent - budget)}' : 'Reste ${money(budget - spent)}',
-              style: TextStyle(color: over ? AppColors.red : AppColors.muted, fontSize: 13),
+              style: TextStyle(color: over ? AppColors.red : AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -354,33 +418,41 @@ class _MonthSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget cell(String label, String value, Color color) => Expanded(
+    Widget cell(String label, int cents, Color color, {bool signed = false}) => Expanded(
           child: Column(
             children: [
-              Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
+                ],
+              ),
+              const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(value, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: color)),
+                child: AnimatedMoney(cents,
+                    signed: signed, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color)),
               ),
             ],
           ),
         );
     final diff = income - spent;
     return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
       child: Row(
         children: [
-          cell('Entrées', money(income), AppColors.green),
-          cell('Sorties', money(spent), AppColors.ink),
-          cell('Bilan', signedMoney(diff), diff < 0 ? AppColors.red : AppColors.green),
+          cell('Entrées', income, AppColors.green),
+          cell('Sorties', spent, AppColors.pink),
+          cell('Bilan', diff, diff < 0 ? AppColors.red : AppColors.primary, signed: true),
         ],
       ),
     );
   }
 }
 
-/// Ligne « icône · nom · % • N transactions · montant › », grisée à 0 €.
+/// Ligne « icône · nom · barre de part · montant › », grisée à 0 €.
 class _AmountRow extends StatelessWidget {
   final String icon;
   final Color color;
@@ -402,46 +474,77 @@ class _AmountRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final empty = cents == 0;
-    final share = total == 0 ? 0.0 : cents / total;
+    final share = total == 0 ? 0.0 : (cents / total).clamp(0.0, 1.0);
     final pct = share == 0 ? '0' : (share < 0.01 ? '<1' : (share * 100).round().toString());
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
         child: Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: empty ? AppColors.line : color,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(iconFor(icon), color: empty ? AppColors.muted.withValues(alpha: 0.5) : Colors.white, size: 22),
-            ),
+            empty
+                ? IconBubble(iconFor(icon), color: AppColors.muted.withValues(alpha: 0.6), size: 44)
+                : IconBubble(iconFor(icon), color: color, size: 44, filled: true),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: AppColors.ink)),
-                  const SizedBox(height: 2),
-                  Text('$pct % • $count transaction${count > 1 ? 's' : ''}',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: empty ? AppColors.muted : AppColors.ink)),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        money(cents),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          fontFeatures: tabular,
+                          color: empty ? AppColors.muted.withValues(alpha: 0.5) : AppColors.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 6,
+                          decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(4)),
+                          alignment: Alignment.centerLeft,
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: share),
+                            duration: const Duration(milliseconds: 900),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, v, _) => FractionallySizedBox(
+                              widthFactor: v,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                    gradient: tintGradient(color), borderRadius: BorderRadius.circular(4)),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text('$pct % · $count',
+                          style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
                 ],
               ),
             ),
-            Text(
-              money(cents),
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-                color: empty ? AppColors.muted.withValues(alpha: 0.45) : AppColors.ink,
-              ),
-            ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 2),
             const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
           ],
         ),
@@ -471,7 +574,7 @@ class _ParentCategoryScreenState extends State<ParentCategoryScreen> {
       builder: (context, _) {
         final subs = store.subTotals(_month, widget.parent, expenses: widget.expenses);
         final total = subs.fold<int>(0, (s, c) => s + c.cents);
-        final color = Color(widget.parent.color);
+        final color = vivid(widget.parent.color);
         return Scaffold(
           appBar: AppBar(
             title: Text(widget.parent.name,
@@ -485,9 +588,10 @@ class _ParentCategoryScreenState extends State<ParentCategoryScreen> {
                 child: Column(
                   children: [
                     MonthBar(month: _month, onChanged: (m) => setState(() => _month = m)),
-                    Text(money(total),
-                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.ink)),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
+                    AnimatedMoney(total,
+                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.6)),
+                    const SizedBox(height: 10),
                   ],
                 ),
               ),
@@ -560,10 +664,13 @@ class TxListScreen extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
                         child: Row(
                           children: [
-                            Expanded(child: Text(dayTitle(d), style: const TextStyle(color: AppColors.ink, fontSize: 15))),
+                            Expanded(
+                                child: Text(dayHeading(d),
+                                    style: const TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800))),
                             Text(
                               signedMoney(days[d]!.fold<int>(0, (s, t) => s + store.netCents(t))),
-                              style: const TextStyle(color: AppColors.ink, fontSize: 15),
+                              style: const TextStyle(
+                                  color: AppColors.muted, fontSize: 14, fontWeight: FontWeight.w700, fontFeatures: tabular),
                             ),
                           ],
                         ),
