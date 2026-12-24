@@ -148,20 +148,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             fit: StackFit.expand,
             children: [
               for (var i = 0; i < screens.length; i++)
+                // Le fondu tourne toujours ; seules les animations internes de l'onglet caché sont en pause
+                // (sinon l'onglet quitté restait figé, visible par-dessus les autres).
                 IgnorePointer(
                   ignoring: i != _index,
-                  child: TickerMode(
-                    enabled: i == _index,
-                    child: AnimatedOpacity(
-                      opacity: i == _index ? 1 : 0,
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOut,
-                      child: AnimatedSlide(
-                        offset: i == _index ? Offset.zero : const Offset(0, 0.025),
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
-                        child: screens[i],
-                      ),
+                  child: AnimatedOpacity(
+                    opacity: i == _index ? 1 : 0,
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOut,
+                    child: AnimatedSlide(
+                      offset: i == _index ? Offset.zero : const Offset(0, 0.025),
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeOutCubic,
+                      child: TickerMode(enabled: i == _index, child: screens[i]),
                     ),
                   ),
                 ),
