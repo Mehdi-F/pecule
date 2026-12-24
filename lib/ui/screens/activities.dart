@@ -156,7 +156,7 @@ class _Banknote extends StatelessWidget {
                 height: 212,
                 child: Stack(
                   children: [
-                    const Positioned(left: 12, right: 12, top: 7, child: Microprint()),
+                    const Positioned(left: 14, right: 14, top: 9, child: WaveBand()),
                     const Positioned(right: -44, top: -16, child: Rosette(size: 244)),
                     Positioned(right: 30, top: 0, bottom: 0, child: SecurityThread(parts: parts)),
                     Positioned(

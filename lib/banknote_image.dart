@@ -52,8 +52,10 @@ Future<String?> renderBalanceNote({
         ..color = _frame,
     );
 
-    _text(c, List.filled(60, 'pécule').join(' '), const Offset(44, 30), 12, FontWeight.w400,
-        _muted.withValues(alpha: 0.7), maxWidth: w - 88);
+    c.save();
+    c.clipRect(const Rect.fromLTWH(40, 0, w - 80, h));
+    paintWaveBand(c, w, 36, amplitude: 7, wavelength: 38, strokeWidth: 2.2);
+    c.restore();
     _text(c, account ?? 'Mon compte', const Offset(52, 62), 32, FontWeight.w500, _muted, maxWidth: w - 300);
     _fitText(c, money(balanceCents), const Offset(46, 140), 190, FontWeight.w800, balanceCents < 0 ? const Color(0xFFC2473D) : _ink,
         family: 'BigShoulders', maxWidth: w - 230);

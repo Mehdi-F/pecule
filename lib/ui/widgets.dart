@@ -288,22 +288,30 @@ class _RosettePainter extends CustomPainter {
   bool shouldRepaint(_RosettePainter old) => old.dark != dark;
 }
 
-/// Ligne de micro-texte « pécule pécule … » (micro-impression des billets).
-class Microprint extends StatelessWidget {
-  const Microprint({super.key});
+/// Frise guillochée en haut du billet (bordure ondulée des vrais billets).
+class WaveBand extends StatelessWidget {
+  final double height;
+  const WaveBand({super.key, this.height = 10});
 
   @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Text(
-        List.filled(40, 'pécule').join(' '),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.clip,
-        style: TextStyle(fontSize: 6, letterSpacing: 1.1, color: AppColors.muted.withValues(alpha: 0.75)),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox(
+          height: height,
+          width: double.infinity,
+          child: CustomPaint(painter: _WaveBandPainter(AppColors.dark)),
+        ),
+      );
+}
+
+class _WaveBandPainter extends CustomPainter {
+  final bool dark;
+  _WaveBandPainter(this.dark);
+
+  @override
+  void paint(Canvas canvas, Size size) => paintWaveBand(canvas, size.width, size.height / 2, dark: dark);
+
+  @override
+  bool shouldRepaint(_WaveBandPainter old) => old.dark != dark;
 }
 
 /// Fil de sécurité vertical : une bande par part (couleur, poids).

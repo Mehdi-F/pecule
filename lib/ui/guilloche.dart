@@ -58,3 +58,33 @@ void paintRosette(Canvas canvas, Offset center, double radius,
   }
   canvas.restore();
 }
+
+/// Frise guillochée : deux ondulations fines entrelacées, comme sur la bordure d'un billet.
+/// Dessinée sur toute la largeur [width], centrée sur la hauteur [y].
+void paintWaveBand(Canvas canvas, double width, double y,
+    {double amplitude = 3, double wavelength = 16, double strokeWidth = 0.9, bool dark = false}) {
+  const blue = Color(0xFF3A6EA8), orange = Color(0xFFD9822B);
+  final waves = [
+    (blue.withValues(alpha: dark ? 0.45 : 0.55), 0.0),
+    (orange.withValues(alpha: dark ? 0.45 : 0.55), math.pi),
+  ];
+  for (final (color, phase) in waves) {
+    final path = Path();
+    for (double x = 0; x <= width; x += 1) {
+      final py = y + amplitude * math.sin(2 * math.pi * x / wavelength + phase);
+      if (x == 0) {
+        path.moveTo(x, py);
+      } else {
+        path.lineTo(x, py);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..isAntiAlias = true
+        ..color = color,
+    );
+  }
+}
