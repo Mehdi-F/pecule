@@ -6,9 +6,11 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'bank/eb_client.dart';
+import 'banknote_image.dart';
 import 'format.dart';
 import 'store.dart';
 import 'text_utils.dart';
+import 'ui/theme.dart' show noteColor;
 
 /// Tâche périodique (toutes les heures environ) : à chaque passage, elle vérifie s'il est
 /// l'heure de la notification du jour et si elle n'a pas encore été envoyée. Ainsi, même si
@@ -57,20 +59,31 @@ Future<bool> requestBatteryUnrestricted() async {
   }
 }
 
-Future<void> _show(String title, String body) async {
+/// Affiche la notification ; avec [picture] (le billet du solde), en grande image dépliable.
+Future<void> _show(String title, String body, {String? picture}) async {
   await _initNotifications();
+  final StyleInformation style = picture == null
+      ? BigTextStyleInformation(body)
+      : BigPictureStyleInformation(
+          FilePathAndroidBitmap(picture),
+          contentTitle: title,
+          summaryText: body,
+          hideExpandedLargeIcon: true,
+        );
   await _notifications.show(
     1,
     title,
     body,
-    const NotificationDetails(
+    NotificationDetails(
       android: AndroidNotificationDetails(
         _channelId,
         _channelName,
         channelDescription: 'Ton solde et les mouvements de la veille, chaque matin',
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
-        color: Color(0xFF5B5FEF),
+        color: const Color(0xFF3A6EA8),
+        largeIcon: picture == null ? null : FilePathAndroidBitmap(picture),
+        styleInformation: style,
       ),
     ),
   );
@@ -84,7 +97,7 @@ Future<String> runMorningSync({bool force = false}) async {
   var newOps = 0;
   var note = '';
   if (store.bankExpired) {
-    await _show('Pécule · accès bancaire expiré', 'Ouvre Pécule pour reconnecter ta banque.');
+    await _show('Accès bancaire expiré', 'Ouvre Pécule pour reconnecter ta banque.');
     if (!force) await store.markNotifiedToday();
     return 'accès bancaire expiré';
   }
@@ -93,7 +106,7 @@ Future<String> runMorningSync({bool force = false}) async {
       newOps = (await store.syncBank()).added;
     } on EbException catch (e) {
       if (e.needsReconnect) {
-        await _show('Pécule · accès bancaire expiré', 'Ouvre Pécule pour reconnecter ta banque.');
+        await _show('Accès bancaire expiré', 'Ouvre Pécule pour reconnecter ta banque.');
         if (!force) await store.markNotifiedToday();
         return 'reconnexion nécessaire (${e.status})';
       }
@@ -115,10 +128,16 @@ Future<String> runMorningSync({bool force = false}) async {
     if (newOps > 0) '$newOps nouvelle${newOps > 1 ? 's' : ''} opération${newOps > 1 ? 's' : ''}',
     if (note.isNotEmpty) 'synchro impossible, dernier solde connu',
   ];
-  await _show(
-    'Solde ${store.ebAspsp ?? 'du compte'} : ${money(balance)}',
-    parts.isEmpty ? 'Aucun mouvement depuis hier.' : parts.join(' · '),
+  final body = parts.isEmpty ? 'Aucun mouvement depuis hier.' : '${_cap(parts.join(', '))}.';
+  final now = DateTime.now();
+  final month = DateTime(now.year, now.month);
+  final picture = await renderBalanceNote(
+    balanceCents: balance,
+    account: store.ebAccountName ?? store.ebAspsp,
+    caption: delta != null && delta != 0 ? '${signedMoney(delta)} depuis hier' : 'Solde du ${now.day}/${two(now.month)}',
+    parts: [for (final t in store.totals(month, expenses: true)) (noteColor(t.category.color), t.cents)],
   );
+  await _show('${money(balance)} sur ton compte', body, picture: picture);
   if (!force) await store.markNotifiedToday();
   return note.isEmpty ? 'notification envoyée ($newOps nouvelle(s) opération(s))' : 'notification envoyée, $note';
 }
@@ -179,3 +198,5 @@ Future<void> cancelMorning() async {
   await Workmanager().cancelByUniqueName(_checkTask);
   await Workmanager().cancelByUniqueName(_legacyTask);
 }
+
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);

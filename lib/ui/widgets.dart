@@ -7,6 +7,7 @@ import '../format.dart';
 import '../importer.dart' show parseAmountCents;
 import '../models.dart';
 import '../store.dart';
+import 'guilloche.dart';
 import 'theme.dart';
 
 /// Messages globaux (ex. retour de la banque reçu hors de l'écran de synchro).
@@ -278,58 +279,9 @@ class _RosettePainter extends CustomPainter {
   final bool dark;
   _RosettePainter(this.turn, this.dark) : super(repaint: turn);
 
-  // Hypotrochoïdes en coordonnées « unité » (rayon ~1), calculées une fois.
-  static final List<Path> _curves = [
-    _hypo(96, 26, 34, 1.00, 0.00, 70),
-    _hypo(96, 26, 44, 0.88, 0.21, 70),
-    _hypo(80, 19, 50, 0.64, 0.40, 60),
-    _hypo(80, 19, 58, 0.45, 0.90, 60),
-  ];
-
-  static Path _hypo(int bigR, int r, double d, double scale, double rot, int steps) {
-    int gcd(int a, int b) => b == 0 ? a : gcd(b, a % b);
-    final turns = r ~/ gcd(bigR, r);
-    final n = steps * turns;
-    final k = (bigR - r) + d; // rayon maximal, pour normaliser
-    final path = Path();
-    for (var i = 0; i <= n; i++) {
-      final t = 2 * math.pi * turns * i / n;
-      final x = (bigR - r) * math.cos(t) + d * math.cos((bigR - r) / r * t);
-      final y = (bigR - r) * math.sin(t) - d * math.sin((bigR - r) / r * t);
-      final xr = x * math.cos(rot) - y * math.sin(rot);
-      final yr = x * math.sin(rot) + y * math.cos(rot);
-      final px = xr / k * scale, py = yr / k * scale;
-      if (i == 0) {
-        path.moveTo(px, py);
-      } else {
-        path.lineTo(px, py);
-      }
-    }
-    return path;
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
-    final radius = size.shortestSide / 2;
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.rotate(turn.value * 2 * math.pi);
-    canvas.scale(radius);
-    final colors = [
-      AppColors.blue.withValues(alpha: dark ? 0.55 : 0.75),
-      AppColors.blue.withValues(alpha: dark ? 0.40 : 0.55),
-      AppColors.orange.withValues(alpha: dark ? 0.55 : 0.70),
-      AppColors.green.withValues(alpha: dark ? 0.60 : 0.70),
-    ];
-    for (var i = 0; i < _curves.length; i++) {
-      final p = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.7 / radius
-        ..isAntiAlias = true
-        ..color = colors[i];
-      canvas.drawPath(_curves[i], p);
-    }
-    canvas.restore();
+    paintRosette(canvas, size.center(Offset.zero), size.shortestSide / 2, turn: turn.value, dark: dark);
   }
 
   @override
