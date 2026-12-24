@@ -21,14 +21,17 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          # Le lint Android des versions récentes de Flutter / AGP a besoin de Java 21.
+          java-version: '21'
 
       # Cache des dépendances Gradle : builds plus rapides et moins de requêtes vers Maven Central.
       - uses: gradle/actions/setup-gradle@v4
 
+      # Version figée : une nouvelle version de Flutter ne casse pas le build sans prévenir.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.50.4
           cache: true
 
       - name: Version de Flutter
