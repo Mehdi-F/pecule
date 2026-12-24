@@ -155,9 +155,9 @@ class AnimatedMoney extends StatelessWidget {
 class SpinningIcon extends StatefulWidget {
   final IconData icon;
   final bool spinning;
-  final Color color;
+  final Color? color;
   final double size;
-  const SpinningIcon(this.icon, {super.key, required this.spinning, this.color = AppColors.ink, this.size = 22});
+  const SpinningIcon(this.icon, {super.key, required this.spinning, this.color, this.size = 22});
 
   @override
   State<SpinningIcon> createState() => _SpinningIconState();
@@ -191,7 +191,7 @@ class _SpinningIconState extends State<SpinningIcon> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) => RotationTransition(
         turns: _c,
-        child: Icon(widget.icon, color: widget.color, size: widget.size),
+        child: Icon(widget.icon, color: widget.color ?? AppColors.ink, size: widget.size),
       );
 }
 
@@ -233,7 +233,7 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry margin;
-  final Color color;
+  final Color? color;
   final Gradient? gradient;
   final double radius;
   final bool shadow;
@@ -244,7 +244,7 @@ class AppCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(20),
     this.margin = const EdgeInsets.only(bottom: 14),
     this.onTap,
-    this.color = AppColors.card,
+    this.color,
     this.gradient,
     this.radius = 24,
     this.shadow = true,
@@ -255,7 +255,7 @@ class AppCard extends StatelessWidget {
     final r = BorderRadius.circular(radius);
     Widget card = DecoratedBox(
       decoration: BoxDecoration(
-        color: gradient == null ? color : null,
+        color: gradient == null ? (color ?? AppColors.card) : null,
         gradient: gradient,
         borderRadius: r,
         boxShadow: shadow ? softShadow() : null,
@@ -349,7 +349,7 @@ class SectionTitle extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
         child: Text(
           text.toUpperCase(),
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.muted, letterSpacing: 1.1),
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.muted, letterSpacing: 1.1),
         ),
       );
 }
@@ -367,7 +367,7 @@ class RoundIconButton extends StatelessWidget {
     Widget b = Pressable(
       scale: 0.9,
       child: DecoratedBox(
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, boxShadow: softShadow()),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.card, boxShadow: softShadow()),
         child: Material(
           type: MaterialType.transparency,
           shape: const CircleBorder(),
@@ -471,12 +471,12 @@ class TxTile extends StatelessWidget {
                   Text(tx.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
+                      style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
                   const SizedBox(height: 2),
                   Text(subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                      style: TextStyle(color: AppColors.muted, fontSize: 13)),
                 ],
               ),
             ),
@@ -502,7 +502,7 @@ class TxTile extends StatelessWidget {
                             color: AppColors.primarySoft, borderRadius: BorderRadius.circular(8)),
                         child: Text(
                           tx.isExpense ? 'net ${signedMoney(store.netCents(tx))}' : 'affecté ${money(reimb)}',
-                          style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w700),
+                          style: TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w700),
                         ),
                       ),
                   ],
@@ -702,9 +702,9 @@ class EmptyState extends StatelessWidget {
               const SizedBox(height: 22),
               Text(title,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink)),
               const SizedBox(height: 8),
-              Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
+              Text(message, textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.4)),
               if (action != null) ...[const SizedBox(height: 24), action!],
             ],
           ),

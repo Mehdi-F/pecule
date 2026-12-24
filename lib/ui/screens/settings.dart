@@ -5,6 +5,7 @@ import '../../format.dart';
 import '../../store.dart';
 import '../import_flow.dart';
 import '../theme.dart';
+import '../theme_switcher.dart';
 import '../widgets.dart';
 import 'bank_sync.dart';
 import 'duplicates.dart';
@@ -26,6 +27,8 @@ class SettingsScreen extends StatelessWidget {
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
+              const SectionTitle('APPARENCE'),
+              const _ThemeChooser(),
               const SectionTitle('DONNÉES'),
               _Group(children: [
                 _Item(
@@ -82,7 +85,7 @@ class SettingsScreen extends StatelessWidget {
               _Group(children: [
                 SwitchListTile(
                   secondary: const IconBubble(Icons.notifications_active_rounded, color: AppColors.orange, size: 40),
-                  title: const Text('Solde chaque matin', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  title: Text('Solde chaque matin', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
                   subtitle: Text(store.dailyNotif
                       ? 'Synchro + notification vers ${store.dailyNotifHour} h'
                       : 'Synchro automatique et notification de ton solde'),
@@ -109,7 +112,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const _BatteryItem(),
                   ListTile(
-                    leading: const IconBubble(Icons.history_rounded, color: AppColors.muted, size: 40),
+                    leading: IconBubble(Icons.history_rounded, color: AppColors.muted, size: 40),
                     title: const Text('Dernier passage en arrière-plan', style: TextStyle(fontSize: 14)),
                     subtitle: Text(store.bgLastRun == null
                         ? 'Pas encore (le premier passage a lieu dans l\'heure qui suit)'
@@ -118,7 +121,7 @@ class SettingsScreen extends StatelessWidget {
                 ],
                 SwitchListTile(
                   secondary: const IconBubble(Icons.work_rounded, color: AppColors.orange, size: 40),
-                  title: const Text('Salaire de fin de mois', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  title: Text('Salaire de fin de mois', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
                   subtitle: Text(store.salaryShift
                       ? 'Reçu à partir du ${store.salaryShiftDay} : compté dans le mois suivant'
                       : 'Compter le salaire reçu en fin de mois dans le mois suivant'),
@@ -166,8 +169,11 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ]),
               const SectionTitle('AIDE'),
-              const AppCard(
-                gradient: LinearGradient(colors: [Color(0xFFF1ECFF), Color(0xFFFFEEF6)]),
+              AppCard(
+                gradient: LinearGradient(
+                    colors: AppColors.dark
+                        ? const [Color(0xFF241D45), Color(0xFF33182B)]
+                        : const [Color(0xFFF1ECFF), Color(0xFFFFEEF6)]),
                 shadow: false,
                 child: Text(
                   'Le plus simple : télécharge tes relevés de compte PDF depuis l\'appli ou le site LCL '
@@ -176,7 +182,7 @@ class SettingsScreen extends StatelessWidget {
                   'Réimporter une période déjà importée ne crée pas de doublons (garde le même format d\'un import à l\'autre).\n\n'
                   'Pour lier un remboursement : ouvre une dépense (ou l\'entrée d\'argent), puis « Lier un remboursement ». '
                   'Les analyses et le budget comptent alors le montant net.',
-                  style: TextStyle(color: Color(0xFF5A5470), height: 1.45),
+                  style: TextStyle(color: AppColors.dark ? const Color(0xFFC9C3E0) : const Color(0xFF5A5470), height: 1.45),
                 ),
               ),
               const SectionTitle('ZONE SENSIBLE'),
@@ -195,7 +201,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ]),
               const SizedBox(height: 12),
-              const Column(
+              Column(
                 children: [
                   Floating(amplitude: 5, child: AppLogo(size: 56)),
                   SizedBox(height: 10),
@@ -249,7 +255,7 @@ class _BatteryItemState extends State<_BatteryItem> {
       leading: IconBubble(ok ? Icons.battery_full_rounded : Icons.battery_alert_rounded,
           color: ok ? AppColors.green : AppColors.red, size: 40),
       title: Text(ok ? 'Arrière-plan autorisé' : 'Autoriser en arrière-plan',
-          style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+          style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
       subtitle: Text(ok
           ? 'Pécule n\'est pas limité par l\'économie de batterie'
           : 'Sinon Android peut bloquer la synchro du matin'),
@@ -330,23 +336,23 @@ class _Item extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool danger;
-  final Color color;
+  final Color? color;
   const _Item({
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.danger = false,
-    this.color = AppColors.primary,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) => ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        leading: IconBubble(icon, color: danger ? AppColors.red : color, size: 40),
+        leading: IconBubble(icon, color: danger ? AppColors.red : (color ?? AppColors.primary), size: 40),
         title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: danger ? AppColors.red : AppColors.ink)),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+        trailing: Icon(Icons.chevron_right_rounded, color: AppColors.muted),
         onTap: onTap,
       );
 }
@@ -362,14 +368,14 @@ class RulesScreen extends StatelessWidget {
         final rules = store.sortedRules;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Règles', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+            title: Text('Règles', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
           ),
           body: ListView.builder(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
             itemCount: rules.length + 1,
             itemBuilder: (context, i) {
               if (i == 0) {
-                return const Padding(
+                return Padding(
                   padding: EdgeInsets.only(bottom: 12),
                   child: Text(
                     'Une règle range automatiquement les opérations dont le libellé contient le mot-clé. '
@@ -398,6 +404,64 @@ class RulesScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Choix du thème : Auto (comme le téléphone), Clair, Sombre.
+class _ThemeChooser extends StatelessWidget {
+  const _ThemeChooser();
+
+  static const _modes = [
+    ('system', Icons.brightness_auto_rounded, 'Auto'),
+    ('light', Icons.light_mode_rounded, 'Clair'),
+    ('dark', Icons.dark_mode_rounded, 'Sombre'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          for (final (mode, icon, label) in _modes)
+            Expanded(
+              child: Pressable(
+                scale: 0.94,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) => themeSwitcherKey.currentState?.setMode(mode, origin: d.globalPosition),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    margin: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      gradient: store.themeMode == mode ? AppGradients.primary : null,
+                      color: store.themeMode == mode ? null : AppColors.bg,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: store.themeMode == mode
+                          ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))]
+                          : null,
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(icon, color: store.themeMode == mode ? Colors.white : AppColors.muted),
+                        const SizedBox(height: 6),
+                        Text(label,
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: store.themeMode == mode ? Colors.white : AppColors.ink)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -69,6 +69,9 @@ class Store extends ChangeNotifier {
   final Map<int, int> _allocated = {};
   int? budgetCents;
 
+  /// Thème : 'system' (comme le téléphone), 'light' ou 'dark'.
+  String themeMode = 'system';
+
   // Salaire de fin de mois compté dans le mois suivant
   bool salaryShift = false;
   int salaryShiftDay = 25;
@@ -358,6 +361,7 @@ class Store extends ChangeNotifier {
     final settingRows = await db.query('settings');
     final s = <String, String>{for (final m in settingRows) m['key'] as String: m['value'] as String};
     budgetCents = int.tryParse(s['budget_cents'] ?? '');
+    themeMode = s['theme_mode'] ?? 'system';
     salaryShift = s['salary_shift'] == '1';
     salaryShiftDay = int.tryParse(s['salary_shift_day'] ?? '') ?? 25;
     dailyNotif = s['daily_notif'] == '1';
@@ -1137,6 +1141,12 @@ class Store extends ChangeNotifier {
     bgLastResult = s['bg_last_result'];
     lastNotifiedDay = DateTime.tryParse(s['notif_last_day'] ?? '');
     lastNotifiedBalance = int.tryParse(s['notif_last_balance'] ?? '');
+    notifyListeners();
+  }
+
+  Future<void> setThemeMode(String mode) async {
+    themeMode = mode;
+    await _setSetting('theme_mode', mode == 'system' ? null : mode);
     notifyListeners();
   }
 

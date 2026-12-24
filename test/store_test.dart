@@ -295,6 +295,16 @@ void main() {
     });
   });
 
+  test('le thème choisi est gardé', () async {
+    expect(s.themeMode, 'system');
+    await s.setThemeMode('dark');
+    await s.reload();
+    expect(s.themeMode, 'dark');
+    await s.setThemeMode('system');
+    await s.reload();
+    expect(s.themeMode, 'system');
+  });
+
   test('lien pecule://auth refusé sans connexion en cours', () async {
     await expectLater(
         s.completeBankAuth(Uri.parse('pecule://auth?code=abc&state=xyz')), throwsA(isA<EbException>()));

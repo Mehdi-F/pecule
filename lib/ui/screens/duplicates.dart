@@ -18,7 +18,7 @@ class DuplicatesScreen extends StatelessWidget {
         final pairs = store.suspectedDuplicates();
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Doublons possibles',
+            title: Text('Doublons possibles',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
           ),
           body: pairs.isEmpty
@@ -30,7 +30,7 @@ class DuplicatesScreen extends StatelessWidget {
               : ListView(
                   padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   children: [
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(bottom: 12),
                       child: Text(
                         'Même montant, même libellé, à deux jours d\'écart au plus. Si c\'est vraiment deux achats '

@@ -14,7 +14,7 @@ Future<void> showTxSheet(BuildContext context, int txId) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.white,
+    backgroundColor: AppColors.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     builder: (_) => TxSheet(txId: txId),
   );
@@ -64,21 +64,21 @@ class _TxSheetState extends State<TxSheet> {
     ];
     final picked = await showModalBottomSheet<DateTime>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(8, 16, 8, 16 + MediaQuery.paddingOf(ctx).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Compter cette opération en…',
+            Text('Compter cette opération en…',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
             const SizedBox(height: 8),
             for (final m in options)
               ListTile(
                 title: Text(monthTitle(m)),
                 subtitle: m == natural ? const Text('Mois de l\'opération') : (m == store.autoMonthOf(t) ? const Text('Salaire de fin de mois') : null),
-                trailing: m == store.analysisMonthOf(t) ? const Icon(Icons.check_rounded, color: AppColors.primary) : null,
+                trailing: m == store.analysisMonthOf(t) ? Icon(Icons.check_rounded, color: AppColors.primary) : null,
                 onTap: () => Navigator.pop(ctx, m),
               ),
           ],
@@ -154,7 +154,7 @@ class _TxSheetState extends State<TxSheet> {
                   alignment: Alignment.centerRight,
                   child: IconButton(
                     tooltip: 'Supprimer',
-                    icon: const Icon(Icons.delete_outline_rounded, color: AppColors.muted),
+                    icon: Icon(Icons.delete_outline_rounded, color: AppColors.muted),
                     onPressed: () => _delete(t),
                   ),
                 ),
@@ -170,7 +170,7 @@ class _TxSheetState extends State<TxSheet> {
                 const SizedBox(height: 12),
                 const SizedBox(height: 4),
                 Text(t.label, textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink)),
                 const SizedBox(height: 4),
                 _DatesRow(tx: t),
                 const SizedBox(height: 12),
@@ -192,7 +192,7 @@ class _TxSheetState extends State<TxSheet> {
                         ? 'Net après remboursements : ${signedMoney(store.netCents(t))}'
                         : 'Compté dans les entrées : ${money(store.netCents(t))}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
+                    style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
                   ),
                 const SizedBox(height: 24),
                 const SectionTitle('CATÉGORIE'),
@@ -210,7 +210,7 @@ class _TxSheetState extends State<TxSheet> {
                 _Box(
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                    leading: const Icon(Icons.calendar_month_rounded, color: AppColors.primary),
+                    leading: Icon(Icons.calendar_month_rounded, color: AppColors.primary),
                     title: const Text('Mois', style: TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: const Text('Mois dans lequel l\'opération compte pour l\'analyse'),
                     trailing: Row(
@@ -248,7 +248,7 @@ class _TxSheetState extends State<TxSheet> {
                           t.isExpense
                               ? 'Remboursé : ${money(reimb)} sur ${money(-t.amountCents)}'
                               : 'Affecté : ${money(reimb)} sur ${money(t.amountCents)}',
-                          style: const TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: AppColors.muted),
                         ),
                         for (final l in txLinks) _LinkRow(link: l, fromExpense: t.isExpense),
                         const SizedBox(height: 8),
@@ -280,7 +280,7 @@ class _TxSheetState extends State<TxSheet> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text('Libellé bancaire : ${t.rawLabel}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                Text('Libellé bancaire : ${t.rawLabel}', style: TextStyle(fontSize: 12, color: AppColors.muted)),
               ],
             ),
           ),
@@ -316,8 +316,8 @@ class _DatesRow extends StatelessWidget {
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.muted),
-            Text('+$gap j', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+            Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.muted),
+            Text('+$gap j', style: TextStyle(fontSize: 11, color: AppColors.muted)),
           ],
         ),
         _DatePill(
@@ -356,7 +356,7 @@ class _DatePill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (caption != null)
-                Text(caption!, style: const TextStyle(fontSize: 11, color: AppColors.muted, height: 1.1)),
+                Text(caption!, style: TextStyle(fontSize: 11, color: AppColors.muted, height: 1.1)),
               Text(label,
                   style: TextStyle(
                       fontWeight: FontWeight.w600, color: strong ? AppColors.primary : AppColors.ink, height: 1.2)),
@@ -393,7 +393,7 @@ class _LinkRow extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: Row(
         children: [
-          const Icon(Icons.subdirectory_arrow_right_rounded, size: 18, color: AppColors.muted),
+          Icon(Icons.subdirectory_arrow_right_rounded, size: 18, color: AppColors.muted),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -460,7 +460,7 @@ class _LinkPickerScreenState extends State<LinkPickerScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(src.isExpense ? 'Choisir le remboursement' : 'Choisir la dépense',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
       ),
       body: Column(
         children: [
@@ -472,7 +472,7 @@ class _LinkPickerScreenState extends State<LinkPickerScreen> {
                 prefixIcon: const Icon(Icons.search_rounded),
                 hintText: 'Rechercher un libellé',
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: AppColors.card,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
               ),
             ),
@@ -503,7 +503,7 @@ class _LinkPickerScreenState extends State<LinkPickerScreen> {
                             children: [
                               Text(signedMoney(c.amountCents), style: const TextStyle(fontWeight: FontWeight.w700)),
                               Text('dispo ${money(store.remaining(c))}',
-                                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                                  style: TextStyle(fontSize: 12, color: AppColors.muted)),
                             ],
                           ),
                         ),
@@ -523,7 +523,7 @@ Future<int?> pickCategory(BuildContext context, {int? selected, bool? forExpense
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.white,
+    backgroundColor: AppColors.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     builder: (ctx) => _CategoryPicker(selected: selected, forExpense: forExpense),
   );
@@ -562,7 +562,7 @@ class _CategoryPickerState extends State<_CategoryPicker> {
           leading: Icon(iconFor(c.icon), color: Color(c.color), size: 22),
           title: Text(c.name),
           subtitle: showParent && c.parentId != null ? Text(store.topOf(c).name) : null,
-          trailing: c.id == widget.selected ? const Icon(Icons.check_rounded, color: AppColors.primary) : null,
+          trailing: c.id == widget.selected ? Icon(Icons.check_rounded, color: AppColors.primary) : null,
           onTap: () => Navigator.pop(context, c.id),
         );
 
@@ -581,7 +581,7 @@ class _CategoryPickerState extends State<_CategoryPicker> {
           children.add(ListTile(
             leading: CategoryAvatar(top, size: 40, filled: true),
             title: Text(top.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            trailing: top.id == widget.selected ? const Icon(Icons.check_rounded, color: AppColors.primary) : null,
+            trailing: top.id == widget.selected ? Icon(Icons.check_rounded, color: AppColors.primary) : null,
             onTap: () => Navigator.pop(context, top.id),
           ));
           continue;
@@ -611,7 +611,7 @@ class _CategoryPickerState extends State<_CategoryPicker> {
             margin: const EdgeInsets.only(top: 12, bottom: 8),
             decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(2)),
           ),
-          const Text('Catégories', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+          Text('Catégories', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: TextField(

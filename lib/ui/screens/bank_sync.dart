@@ -224,7 +224,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) {
           final q = query.toLowerCase();
@@ -270,7 +270,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
       builder: (context, _) {
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Synchro bancaire', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink)),
+            title: Text('Synchro bancaire', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink)),
           ),
           body: Stack(
             children: [
@@ -281,7 +281,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
                   AppCard(child: store.hasBankApp ? _appReady() : _appSetup()),
                   const SectionTitle('2 · CONNEXION À TA BANQUE'),
                   AppCard(child: _connection()),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(8),
                     child: Text(
                       'Pécule parle directement à Enable Banking depuis ce téléphone, en lecture seule. '
@@ -323,7 +323,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
   Widget _appSetup() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Dans le Control Panel Enable Banking, crée une application Production avec la redirect URL '
             '« $bankRedirectUrl », puis active-la avec « Activate by linking accounts ». '
             'Importe ensuite ici le fichier .pem téléchargé à sa création.',
@@ -348,7 +348,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
               children: [
                 const Text('Clé importée', style: TextStyle(fontWeight: FontWeight.w600)),
                 Text('Application ${store.ebAppId!.substring(0, min(8, store.ebAppId!.length))}…',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                    style: TextStyle(color: AppColors.muted, fontSize: 13)),
               ],
             ),
           ),
@@ -368,7 +368,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
 
   Widget _connection() {
     if (!store.hasBankApp) {
-      return const Text('Importe d\'abord la clé de ton application.', style: TextStyle(color: AppColors.muted));
+      return Text('Importe d\'abord la clé de ton application.', style: TextStyle(color: AppColors.muted));
     }
     if (store.bankCompleting) {
       return const Row(
@@ -383,7 +383,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(Icons.hourglass_top_rounded, color: AppColors.primary),
               SizedBox(width: 12),
@@ -410,7 +410,7 @@ class _BankSyncScreenState extends State<BankSyncScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Tu vas te connecter à ta banque comme sur son site (identifiant + code), dans une page sécurisée.',
+          Text('Tu vas te connecter à ta banque comme sur son site (identifiant + code), dans une page sécurisée.',
               style: TextStyle(color: AppColors.muted, height: 1.4)),
           const SizedBox(height: 14),
           FilledButton.icon(
@@ -532,7 +532,7 @@ class _BankAuthScreenState extends State<BankAuthScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.bankName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+        title: Text(widget.bankName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
         bottom: _progress < 100
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(3),

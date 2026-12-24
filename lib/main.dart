@@ -13,6 +13,7 @@ import 'ui/screens/activities.dart';
 import 'ui/screens/analysis.dart';
 import 'ui/screens/settings.dart';
 import 'ui/theme.dart';
+import 'ui/theme_switcher.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
@@ -24,20 +25,32 @@ Future<void> main() async {
     // pas de tâches de fond disponibles : l'app fonctionne quand même
   }
   Intl.defaultLocale = 'fr_FR';
+  // La base est ouverte avant le premier écran : le thème choisi (clair / sombre) s'applique d'emblée.
+  storeReady = store.init();
+  try {
+    await storeReady;
+  } catch (_) {
+    // l'écran d'accueil affiche l'erreur
+  }
   runApp(const PeculeApp());
 }
+
+late final Future<void> storeReady;
 
 class PeculeApp extends StatelessWidget {
   const PeculeApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Pécule',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      scaffoldMessengerKey: messengerKey,
-      home: const HomeShell(),
+    return ThemeSwitcher(
+      key: themeSwitcherKey,
+      builder: (context) => MaterialApp(
+        title: 'Pécule',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        scaffoldMessengerKey: messengerKey,
+        home: const HomeShell(),
+      ),
     );
   }
 }
@@ -50,7 +63,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  late final Future<void> _init = store.init().then((_) => _autoSync());
+  late final Future<void> _init = storeReady.then((_) => _autoSync());
 
   /// Synchro discrète à l'ouverture si la dernière date de plus de 6 h.
   void _autoSync() {
@@ -191,7 +204,7 @@ class _NavBar extends StatelessWidget {
           height: 66,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.card,
             borderRadius: BorderRadius.circular(33),
             boxShadow: [
               BoxShadow(color: AppColors.primary.withValues(alpha: 0.14), blurRadius: 30, offset: const Offset(0, 12)),

@@ -75,7 +75,7 @@ class ActivitiesScreen extends StatelessWidget {
                 )
               : RefreshIndicator(
                   color: AppColors.primary,
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppColors.card,
                   onRefresh: () async {
                     if (canSync) await runBankSync(context);
                   },
@@ -135,8 +135,11 @@ class _BalanceCardState extends State<_BalanceCard> with SingleTickerProviderSta
     return out;
   }
 
+  // Écoute le store elle-même : la carte est créée en const dans la liste.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final bal = store.currentBalance;
     final series = _last30();
     final r = BorderRadius.circular(30);
@@ -355,7 +358,9 @@ class _MonthStats extends StatelessWidget {
   const _MonthStats();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
     final income = store.monthTotal(month, expenses: false);
@@ -426,7 +431,7 @@ class _StatTile extends StatelessWidget {
                 child: Icon(icon, color: Colors.white, size: 18),
               ),
               const SizedBox(width: 10),
-              Text(label, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
+              Text(label, style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
             ],
           ),
           const SizedBox(height: 12),
@@ -435,11 +440,11 @@ class _StatTile extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: AnimatedMoney(
               cents,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.4),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.4),
             ),
           ),
           const SizedBox(height: 2),
-          Text(monthName(DateTime.now()), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          Text(monthName(DateTime.now()), style: TextStyle(color: AppColors.muted, fontSize: 12)),
         ],
       ),
     );
@@ -467,12 +472,12 @@ class _DuplicatesBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('$count doublon$s possible$s',
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
-                const Text('Touche pour vérifier', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
+                Text('Touche pour vérifier', style: TextStyle(color: AppColors.muted, fontSize: 13)),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+          Icon(Icons.chevron_right_rounded, color: AppColors.muted),
         ],
       ),
     );
@@ -484,7 +489,9 @@ class _PendingCard extends StatelessWidget {
   const _PendingCard();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: store, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final list = store.pending;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -495,7 +502,7 @@ class _PendingCard extends StatelessWidget {
             children: [
               const IconBubble(Icons.schedule_rounded, color: AppColors.yellow, size: 40, filled: true),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Text('En attente', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
               ),
               AmountChip(store.pendingTotal),
@@ -521,8 +528,8 @@ class _PendingCard extends StatelessWidget {
                         Text(t.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
-                        Text(shortDate(t.date), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                            style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+                        Text(shortDate(t.date), style: TextStyle(color: AppColors.muted, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -534,7 +541,7 @@ class _PendingCard extends StatelessWidget {
                 ],
               ),
             ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text('Elles passeront dans tes opérations (et tes analyses) une fois comptabilisées par la banque.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35)),
@@ -578,7 +585,7 @@ class _DayCardState extends State<_DayCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(dayHeading(d.day),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink)),
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -593,7 +600,7 @@ class _DayCardState extends State<_DayCard> {
                                     child: Container(
                                       padding: const EdgeInsets.all(2),
                                       decoration: BoxDecoration(
-                                          color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                                          color: AppColors.card, borderRadius: BorderRadius.circular(12)),
                                       child: CategoryAvatar(store.categoryOf(preview[i]), size: 26, filled: true),
                                     ),
                                   ),
@@ -602,12 +609,12 @@ class _DayCardState extends State<_DayCard> {
                           ),
                           const SizedBox(width: 6),
                           Text('$n opération${n > 1 ? 's' : ''}',
-                              style: const TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
+                              style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
                           AnimatedRotation(
                             turns: _open ? 0.5 : 0,
                             duration: const Duration(milliseconds: 300),
                             curve: Curves.easeOutBack,
-                            child: const Icon(Icons.expand_more_rounded, size: 20, color: AppColors.muted),
+                            child: Icon(Icons.expand_more_rounded, size: 20, color: AppColors.muted),
                           ),
                         ],
                       ),
