@@ -158,7 +158,7 @@ class Store extends ChangeNotifier {
     final ids = await _seedTaxonomy(db);
     await _seedRules(db, ids);
     await _saveFallbacks(db, ids);
-    await db.insert('settings', {'key': 'labels_version', 'value': '4'});
+    await db.insert('settings', {'key': 'labels_version', 'value': '5'});
   }
 
   /// Insère catégories et sous-catégories ; renvoie nom → id.
@@ -272,7 +272,7 @@ class Store extends ChangeNotifier {
         t.label = clean;
         await txn.update('transactions', {'label': clean}, where: 'id = ?', whereArgs: [t.id]);
       }
-      await txn.insert('settings', {'key': 'labels_version', 'value': '4'}, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.insert('settings', {'key': 'labels_version', 'value': '5'}, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -398,7 +398,7 @@ class Store extends ChangeNotifier {
     _reindex();
     if (s['recat_all'] == '1') await _recategorizeAll();
     if ((int.tryParse(s['rules_version'] ?? '') ?? 1) < defaultRulesVersion) await _upgradeRules();
-    if ((int.tryParse(s['labels_version'] ?? '') ?? 1) < 4) await _relabel();
+    if ((int.tryParse(s['labels_version'] ?? '') ?? 1) < 5) await _relabel();
     if (merge && await acquireSyncLock()) {
       try {
         await autoMergeDuplicates(notify: false);
@@ -977,8 +977,42 @@ class Store extends ChangeNotifier {
     for (final t in txs) {
       if (_fromBank(t.hash)) byAmount.putIfAbsent(t.amountCents, () => []).add(t);
     }
-    final pairs = <(Tx, Tx)>[];
     final used = <int>{};
+
+    // 1. La même opération envoyée deux fois par la banque (LCL) : une écriture détaillée avec sa
+    //    référence, et un extrait sans référence (« CB DR ACHAT 2 12/11/26 » dans « CARTE ANNUL./REGUL.
+    //    0918915 CB DR ACHAT 2 12/11/26 CREDIT … »). Même quand la banque liste les deux.
+    final twins = <(Tx, Tx)>[];
+    for (final group in byAmount.values) {
+      if (group.length < 2) continue;
+      final withRef = group.where((t) => hasBankRef(t.hash)).toList()..sort((a, b) => a.date.compareTo(b.date));
+      final noRef = group.where((t) => !hasBankRef(t.hash)).toList();
+      if (withRef.isEmpty || noRef.isEmpty) continue;
+      for (final a in withRef) {
+        Tx? best;
+        var bestGap = 1 << 30;
+        for (final b in noRef) {
+          if (used.contains(b.id) || _dupIgnored.contains(_pairKey(a, b)) || !isBankTwin(a, b)) continue;
+          final gap = a.date.difference(b.date).inDays.abs();
+          if (gap < bestGap) {
+            best = b;
+            bestGap = gap;
+          }
+        }
+        if (best != null) {
+          twins.add((a, best));
+          used
+            ..add(a.id)
+            ..add(best.id);
+        }
+      }
+    }
+    for (final (keep, drop) in twins) {
+      await _mergeInto(keep, drop, twin: true);
+    }
+
+    // 2. Écritures périmées (même libellé de base, la banque n'en liste plus qu'une).
+    final pairs = <(Tx, Tx)>[];
     for (final group in byAmount.values) {
       if (group.length < 2) continue;
       group.sort((a, b) => a.date.compareTo(b.date));
@@ -1010,8 +1044,9 @@ class Store extends ChangeNotifier {
         await resolveDuplicate(a, b, notify: false);
       }
     }
-    if (pairs.isNotEmpty && notify) notifyListeners();
-    return pairs.length;
+    final merged = twins.length + pairs.length;
+    if (merged > 0 && notify) notifyListeners();
+    return merged;
   }
 
   /// Opération bancaire que la dernière synchro aurait dû renvoyer (dans sa période) mais n'a pas renvoyée.
@@ -1044,10 +1079,11 @@ class Store extends ChangeNotifier {
   }
 
   /// Reporte sur [keep] ce que l'utilisateur a saisi sur [drop], puis supprime [drop].
-  Future<void> _mergeInto(Tx keep, Tx drop, {bool notify = false}) async {
+  Future<void> _mergeInto(Tx keep, Tx drop, {bool notify = false, bool twin = false}) async {
     final changes = <String, Object?>{};
     // Le libellé le plus court (sans date ni référence) est gardé pour l'affichage.
-    if (drop.label.length < keep.label.length && sameLabelRoot(drop.label, keep.label)) {
+    final contained = twin && normalize(keep.label).contains(normalize(drop.label));
+    if (drop.label.length < keep.label.length && (contained || sameLabelRoot(drop.label, keep.label))) {
       keep.label = drop.label;
       changes['label'] = keep.label;
     }
@@ -1508,6 +1544,24 @@ class Store extends ChangeNotifier {
     notifyListeners();
     return txs.length;
   }
+}
+
+final RegExp _contentHash = RegExp(r'^eb\|\d{4}-\d{2}-\d{2}\|');
+
+/// Opération de la synchro qui porte une référence de la banque (et pas une empreinte calculée
+/// faute de référence : « eb|2026-11-13|490|… »).
+bool hasBankRef(String hash) => hash.startsWith(bankHashPrefix) && !_contentHash.hasMatch(hash);
+
+String _squash(String s) => normalize(s);
+
+/// [noRef] est le doublon sans référence de [withRef] : même montant, 3 jours d'écart au plus, et son
+/// libellé brut figure tel quel dans celui de [withRef] (qui contient la date de la carte, le marchand…).
+bool isBankTwin(Tx withRef, Tx noRef) {
+  if (!hasBankRef(withRef.hash) || !noRef.hash.startsWith(bankHashPrefix) || hasBankRef(noRef.hash)) return false;
+  if (withRef.amountCents != noRef.amountCents) return false;
+  if (withRef.date.difference(noRef.date).inDays.abs() > 3) return false;
+  final part = _squash(noRef.rawLabel);
+  return part.length >= 6 && _squash(withRef.rawLabel).contains(part);
 }
 
 /// Fichier de sauvegarde Pécule (export JSON), à distinguer d'un relevé bancaire.

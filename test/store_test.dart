@@ -24,6 +24,10 @@ DateTime d(String day) => DateTime.parse(day);
 /// Opération reçue par la synchro bancaire (identifiant fourni par la banque).
 ParsedTx bank(String ref, String day, int cents, String raw) => ParsedTx(d(day), cents, cleanLabel(raw), raw, 'eb|$ref');
 
+/// Opération de la synchro sans référence de la banque (empreinte calculée, comme chez LCL).
+ParsedTx noRef(String day, int cents, String raw, [int n = 0]) =>
+    ParsedTx(d(day), cents, cleanLabel(raw), raw, 'eb|$day|$cents|${normalize(raw)}|$n');
+
 /// Opération lue dans un relevé importé (empreinte date|montant|libellé|n°).
 ParsedTx file(String day, int cents, String raw, [int n = 0]) =>
     ParsedTx(d(day), cents, cleanLabel(raw), raw, '$day|$cents|${normalize(raw)}|$n');
@@ -136,6 +140,62 @@ void main() {
       await s.deleteTx(s.txs.single);
       await s.applyBankSync(synced([e], '2026-10-01'), []);
       expect(s.txs, isEmpty);
+    });
+  });
+
+  group('doublons envoyés par LCL (cas réels)', () {
+    const annul = 'CARTE ANNUL./REGUL.\n0918915\nCB  DR ACHAT 2       12/11/26\nCREDIT\nCBLM MEHDI FERCHICHI';
+    const lyovel = 'CARTE\n0918915\nCB  LYOVEL           15/12/26\nCBLM MEHDI FERCHICHI';
+    List<ParsedTx> batch() => [
+          bank('ed3af139', '2026-11-13', 490, annul),
+          noRef('2026-11-13', 490, 'CB  DR ACHAT 2       12/11/26'),
+          bank('2cd092d0', '2026-11-13', 961, annul),
+          noRef('2026-11-13', 961, 'CB  DR ACHAT 2       12/11/26'),
+          bank('b28dc78d', '2026-12-21', -300, 'DEBIT DIVERS\n\nASSURANCE MOYEN DE PAIEMENT'),
+          noRef('2026-12-21', -300, 'ASSURANCE MOYEN DE PAIEMENT'),
+          bank('3584399c', '2026-11-25', -600, 'COTISATION MENSUELLE CARTE\n\nCOTISATION MENSUELLE CARTE 1891'),
+          noRef('2026-11-25', -600, 'COTISATION MENSUELLE CARTE 1891'),
+          // Vrais paiements distincts (dates de carte différentes, ou deux références) : jamais fusionnés.
+          noRef('2026-12-09', -1200, 'CB  agaponia         07/12/26'),
+          noRef('2026-12-09', -1200, 'CB  Obypay 10d7b0a5- 08/12/26'),
+          bank('3cf765cd', '2026-12-17', -150, lyovel),
+          bank('f3c3cc81', '2026-12-17', -150, lyovel),
+        ];
+
+    test('la banque liste les deux écritures : une seule opération gardée', () async {
+      await s.applyBankSync(synced(batch(), '2026-11-01'), []);
+      expect(s.txs.length, 8);
+      expect(withAmount(s, 490).single.hash, 'eb|ed3af139');
+      expect(withAmount(s, 961).single.hash, 'eb|2cd092d0');
+      expect(withAmount(s, -300).single.label, 'Assurance Moyen De Paiement');
+      expect(withAmount(s, -600).single.label, 'Cotisation Mensuelle Carte 1891');
+      expect(withAmount(s, -1200).length, 2);
+      expect(withAmount(s, -150).length, 2);
+      // À la synchro suivante, l'extrait sans référence ne revient pas.
+      await s.applyBankSync(synced(batch(), '2026-11-01'), []);
+      expect(s.txs.length, 8);
+    });
+
+    test('doublon déjà en base (synchros précédentes) : fusionné au chargement', () async {
+      await s.ingest(ParseResult([noRef('2026-11-19', -300, 'ASSURANCE MOYEN DE PAIEMENT')], 'Banque'));
+      final old = s.txs.single;
+      await s.setNote(old, 'note');
+      await s.ingest(ParseResult([bank('b1f699db', '2026-11-19', -300, 'DEBIT DIVERS\n\nASSURANCE MOYEN DE PAIEMENT')], 'Banque'));
+      expect(s.txs.length, 2);
+      await s.reload();
+      final kept = s.txs.single;
+      expect(kept.hash, 'eb|b1f699db');
+      expect(kept.note, 'note');
+    });
+
+    test('libellés LCL lisibles', () {
+      expect(cleanLabel(annul), 'Dr Achat 2');
+      expect(cleanLabel('Annul./regul. 0918915 Cb Dr Achat 2'), 'Dr Achat 2');
+      expect(cleanLabel('DEBIT DIVERS\n\nASSURANCE MOYEN DE PAIEMENT'), 'Assurance Moyen De Paiement');
+      expect(cleanLabel('Debit Divers Assurance Moyen De Paiement'), 'Assurance Moyen De Paiement');
+      expect(cleanLabel('Cotisation Mensuelle Carte Cotisation Mensuelle Carte 1891'), 'Cotisation Mensuelle Carte 1891');
+      expect(cleanLabel('CARTE\n0918915\nCB  ILEVIA BR METRO  21/10/25\nCBLM'), 'Ilevia Br Metro');
+      expect(cleanLabel('Bora Bora'), 'Bora Bora');
     });
   });
 

@@ -25,6 +25,9 @@ String ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 final List<RegExp> _prefixes = [
+  // En-têtes LCL : « CARTE ANNUL./REGUL. 0918915 CB … », « DEBIT DIVERS ASSURANCE … ».
+  RegExp(r'^(CARTE\s+)?ANNUL\.?\s*/\s*R[EÉ]GUL\.?\s+', caseSensitive: false),
+  RegExp(r'^D[EÉ]BIT\s+DIVERS\s+', caseSensitive: false),
   RegExp(r'^\d{4,}\s+'), // référence d'opération en tête (« 0918915 CB … »)
   RegExp(r'^(PAIEMENT\s+)?(PAR\s+)?(CB|CARTE)(\s+X?\d{4})?\s+', caseSensitive: false),
   RegExp(r'^PRELVT\s+SEPA(\s+RECU)?(\s+D/O\s+CONFRERE)?\s+', caseSensitive: false),
@@ -47,7 +50,11 @@ bool _isJunk(String w) =>
 /// Libellé lisible : retire les préfixes bancaires (CB, PRLV SEPA…), les références techniques
 /// et la date finale.
 String cleanLabel(String raw) {
-  var s = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Libellé LCL sur plusieurs lignes « EN-TÊTE\n\nDÉTAIL » : l'en-tête (catégorie de la banque) est retiré.
+  var src = raw;
+  final header = _lclHeader.firstMatch(raw);
+  if (header != null && raw.substring(header.end).trim().isNotEmpty) src = raw.substring(header.end);
+  var s = src.replaceAll(RegExp(r'\s+'), ' ').trim();
   for (var round = 0; round < 4; round++) {
     var changed = false;
     for (final p in _prefixes) {
@@ -69,8 +76,28 @@ String cleanLabel(String raw) {
   // Tout ce qui suit la date de l'opération (« 19/10/26 CBLM MEHDI… ») est du détail technique.
   final d = _dateToken.firstMatch(s);
   if (d != null && s.substring(0, d.start).trim().isNotEmpty) s = s.substring(0, d.start).trim();
+  s = _dropRepeatedHead(s);
   if (s.isEmpty) s = raw.trim();
   return _titleCase(s);
+}
+
+final RegExp _lclHeader = RegExp(r'^[^\n]*\S[^\n]*\n[ \t]*\n');
+
+/// « COTISATION MENSUELLE CARTE COTISATION MENSUELLE CARTE 1891 » → « COTISATION MENSUELLE CARTE 1891 »
+/// (au moins deux mots répétés, pour ne pas toucher « Bora Bora »).
+String _dropRepeatedHead(String s) {
+  final w = s.split(' ');
+  for (var k = w.length ~/ 2; k >= 2; k--) {
+    var same = true;
+    for (var i = 0; i < k; i++) {
+      if (w[i].toLowerCase() != w[k + i].toLowerCase()) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return w.sublist(k).join(' ');
+  }
+  return s;
 }
 
 final RegExp _dateToken = RegExp(r'(^|\s)\d{1,2}[/.]\d{1,2}([/.]\d{2,4})?(?=\s|$)');
