@@ -31,6 +31,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Version de Flutter
+        run: echo "::notice title=Flutter::$(flutter --version | head -1)"
+
       - name: Générer la plateforme Android
         run: |
           flutter create --project-name budget_app --org com.mehdi --platforms android .
@@ -48,10 +51,44 @@ jobs:
           flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log
         continue-on-error: true
 
+      # SQLite natif pour les tests de la base (sqflite_common_ffi).
+      - name: SQLite pour les tests
+        run: sudo apt-get install -y -qq libsqlite3-dev >/dev/null
+
       - name: Tests
         run: |
           set -o pipefail
           flutter test 2>&1 | tee test.log
+
+      # Nouvelle clé de signature si le secret PECULE_KEYSTORE_B64 existe, sinon l'ancienne clé du repo.
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.PECULE_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PECULE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PECULE_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ]; then
+              echo "::error title=Signature::secret PECULE_KEYSTORE_PASSWORD manquant"; exit 1
+            fi
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/pecule.jks"
+            ALIAS="${KEY_ALIAS:-pecule}"
+            SHA=$(keytool -list -v -keystore "$RUNNER_TEMP/pecule.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$ALIAS" \
+              | grep -m1 'SHA256:' | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f')
+            if [ -z "$SHA" ]; then
+              echo "::error title=Signature::impossible de lire la clé (mot de passe ou alias faux ?)"; exit 1
+            fi
+            {
+              echo "PECULE_KEYSTORE=$RUNNER_TEMP/pecule.jks"
+              echo "PECULE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "PECULE_KEY_ALIAS=$ALIAS"
+              echo "PECULE_CERT_SHA256=$SHA"
+            } >> "$GITHUB_ENV"
+            echo "::notice title=Signature::nouvelle clé ($SHA)"
+          else
+            echo "PECULE_CERT_SHA256=6f5fe79bd0b6823409efc6602a14394f3836110463a8defc7c9afa85c5c0dc2d" >> "$GITHUB_ENV"
+            echo "::notice title=Signature::ancienne clé du repo (secret PECULE_KEYSTORE_B64 absent)"
+          fi
 
       - name: Build APK
         run: |
@@ -74,7 +111,7 @@ jobs:
         run: |
           APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
           $APKSIGNER verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee certs.txt
-          grep -qi "SHA-256 digest: 6f5fe79bd0b6823409efc6602a14394f3836110463a8defc7c9afa85c5c0dc2d" certs.txt
+          grep -qi "SHA-256 digest: $PECULE_CERT_SHA256" certs.txt
 
       - name: Renommer l'APK
         run: cp build/app/outputs/flutter-apk/app-release.apk pecule-${{ github.run_number }}.apk

@@ -4,11 +4,27 @@ Appli Android perso pour suivre son compte bancaire : évolution du compte jour 
 
 Toutes les données restent sur le téléphone (SQLite). Pas de serveur, pas de compte.
 
+**Sauvegarde** : *Réglages → Sauvegarde → Exporter mes données* crée un fichier JSON (opérations, catégories, règles, remboursements, réglages) à garder ailleurs ; *Restaurer une sauvegarde* le recharge. Les secrets bancaires n'y sont jamais. La base est aussi incluse dans la sauvegarde automatique Android (Google), sans les secrets.
+
 ## Récupérer l'APK
 
 Chaque push sur `main` lance le workflow **Build APK** (onglet *Actions*). À la fin, l'APK est publiée dans **Releases** (`pecule-N.apk`) : ouvre la release depuis le téléphone, télécharge l'APK et installe-la (autoriser l'installation depuis le navigateur la première fois).
 
-Les builds sont toutes signées avec la même clé (`ci/debug.keystore`, imposée par `ci/patch_gradle.py` et vérifiée en CI), donc une nouvelle version s'installe par-dessus l'ancienne sans perdre les données. Garde le repo privé.
+Les builds sont toutes signées avec la même clé (imposée par `ci/patch_gradle.py` et vérifiée en CI), donc une nouvelle version s'installe par-dessus l'ancienne sans perdre les données.
+
+### Clé de signature
+
+Si les secrets GitHub `PECULE_KEYSTORE_B64` (keystore encodé en base64) et `PECULE_KEYSTORE_PASSWORD` existent (alias `pecule`, ou secret `PECULE_KEY_ALIAS`), la CI signe avec cette clé et vérifie son empreinte. Sinon elle utilise l'ancienne clé de dépannage `ci/debug.keystore` (mot de passe public, à retirer une fois la nouvelle clé en place).
+
+Changer de clé oblige à désinstaller l'app : **exporter ses données avant** (Réglages → Sauvegarde), puis restaurer.
+
+```
+keytool -genkeypair -keystore pecule.jks -alias pecule -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Pecule"
+# PowerShell : copie le keystore en base64 dans le presse-papiers
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("pecule.jks")) | Set-Clipboard
+```
+
+Garde `pecule.jks` et son mot de passe en lieu sûr : sans eux, plus aucune mise à jour ne pourra s'installer par-dessus.
 
 ## Importer ses opérations
 
@@ -37,9 +53,11 @@ lib/
   pdf_words.dart     extraction du texte PDF (syncfusion_flutter_pdf, licence communautaire)
   bank/              client Enable Banking (JWT RS256) et conversion des transactions
   categorizer.dart   catégories et mots-clés par défaut
-  store.dart         SQLite + état de l'app (ChangeNotifier)
+  store.dart         SQLite + état de l'app (ChangeNotifier), verrou de synchro, export / restauration
+  secrets.dart       secrets bancaires dans le stockage chiffré d'Android (flutter_secure_storage)
   ui/screens/        Activités, Analyse, Réglages, fiche opération
-test/                tests du parsing (dont un relevé LCL fictif) et de la catégorisation
+test/                tests du parsing (dont un relevé LCL fictif), de la catégorisation et de la base
+                     (doublons, synchro, solde, verrou, sauvegarde ; SQLite en FFI)
 ```
 
 Le dossier `android/` est généré par `flutter create` dans la CI. En local : `flutter create --project-name budget_app --org com.mehdi --platforms android .` puis `flutter run`.
@@ -54,4 +72,6 @@ Pécule peut récupérer les opérations directement auprès de la banque via l'
 
 Ensuite : bouton de synchro (ou tirer vers le bas) sur *Activités*, et synchro automatique à l'ouverture si la dernière date de plus de 6 h. Les opérations déjà importées par relevé ne sont pas dupliquées (même montant à ±3 jours). L'accès est à renouveler tous les ~180 jours.
 
-La clé privée reste sur le téléphone : ne jamais la committer.
+La clé privée et la session restent sur le téléphone, dans le stockage chiffré d'Android (Keystore), exclues de la sauvegarde Android et de l'export : ne jamais les committer. Après une réinstallation, réimporter le `.pem` et reconnecter la banque.
+
+L'app et la vérification du matin ne synchronisent jamais en même temps (verrou partagé dans la base).

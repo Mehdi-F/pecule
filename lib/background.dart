@@ -107,7 +107,8 @@ Future<String> runMorningSync({bool force = false}) async {
   if (balance == null) return 'pas de solde connu';
   final last = store.lastNotifiedBalance;
   final delta = last == null ? null : balance - last;
-  await store.setLastNotifiedBalance(balance);
+  // Un test manuel ne déplace pas la référence du « depuis hier » de la notification du lendemain.
+  if (!force) await store.setLastNotifiedBalance(balance);
 
   final parts = <String>[
     if (delta != null && delta != 0) '${signedMoney(delta)} depuis hier',

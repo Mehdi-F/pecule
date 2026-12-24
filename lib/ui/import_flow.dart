@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../importer.dart';
+import '../text_utils.dart';
 import '../store.dart';
 import 'widgets.dart';
 
@@ -84,4 +87,49 @@ Future<void> editBudget(BuildContext context) async {
   );
   if (v == null) return;
   await store.setBudget(v);
+}
+
+/// Exporte toutes les données dans un fichier JSON choisi par l'utilisateur (sans les secrets bancaires).
+Future<void> runExport(BuildContext context) async {
+  try {
+    final json = await store.exportJson();
+    final path = await FilePicker.platform.saveFile(
+      dialogTitle: 'Enregistrer la sauvegarde',
+      fileName: 'pecule-sauvegarde-${ymd(DateTime.now())}.json',
+      bytes: Uint8List.fromList(utf8.encode(json)),
+    );
+    if (path == null) return; // annulé
+    await store.markExported();
+    if (context.mounted) {
+      toast(context, 'Sauvegarde enregistrée (${store.txs.length} opérations).');
+    }
+  } catch (e) {
+    if (context.mounted) toast(context, 'Export impossible : $e');
+  }
+}
+
+/// Restaure une sauvegarde JSON : remplace toutes les données après confirmation.
+Future<void> runRestore(BuildContext context) async {
+  final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
+  if (res == null || res.files.isEmpty || !context.mounted) return;
+  final f = res.files.first;
+  List<int>? bytes = f.bytes;
+  if (bytes == null && f.path != null) bytes = await File(f.path!).readAsBytes();
+  if (bytes == null || !context.mounted) return;
+  final ok = await confirmDialog(
+    context,
+    'Restaurer cette sauvegarde ?',
+    'Toutes les données actuelles de Pécule (opérations, catégories, règles, remboursements liés) '
+        'seront remplacées par celles du fichier. Ta clé et ta connexion bancaires ne changent pas.',
+    ok: 'Restaurer',
+  );
+  if (!ok || !context.mounted) return;
+  try {
+    final n = await store.importJson(utf8.decode(bytes, allowMalformed: true));
+    if (context.mounted) toast(context, 'Sauvegarde restaurée : $n opérations.');
+  } on ImportException catch (e) {
+    if (context.mounted) toast(context, e.message);
+  } catch (e) {
+    if (context.mounted) toast(context, 'Restauration impossible : $e');
+  }
 }

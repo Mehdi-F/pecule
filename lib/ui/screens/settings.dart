@@ -40,6 +40,23 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => editBalance(context),
                 ),
               ]),
+              const SectionTitle('SAUVEGARDE'),
+              _Group(children: [
+                _Item(
+                  icon: Icons.save_alt_rounded,
+                  title: 'Exporter mes données',
+                  subtitle: store.lastExport == null
+                      ? 'Jamais exporté · catégories, notes, remboursements, règles'
+                      : 'Dernier export : ${shortDate(store.lastExport!)}',
+                  onTap: () => runExport(context),
+                ),
+                _Item(
+                  icon: Icons.restore_rounded,
+                  title: 'Restaurer une sauvegarde',
+                  subtitle: 'Remplace les données par celles d\'un fichier exporté',
+                  onTap: () => runRestore(context),
+                ),
+              ]),
               const SectionTitle('SYNCHRO BANCAIRE'),
               _Group(children: [
                 _Item(

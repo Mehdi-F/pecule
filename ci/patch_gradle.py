@@ -1,7 +1,10 @@
-"""Signe la release avec la clé du projet (ci/debug.keystore) au lieu de la clé debug de la machine de build.
+"""Signe la release avec la clé du projet au lieu de la clé debug de la machine de build.
 
 Sans ça, chaque build GitHub Actions est signé avec une clé différente et Android refuse
 d'installer la mise à jour par-dessus la version existante.
+
+La clé vient des variables d'environnement PECULE_KEYSTORE / PECULE_KEYSTORE_PASSWORD /
+PECULE_KEY_ALIAS (secret GitHub, voir le workflow) ; à défaut, de l'ancienne clé ci/debug.keystore.
 """
 import re
 import sys
@@ -16,10 +19,10 @@ if kts.exists():
     if 'create("pecule")' not in s:
         block = '''    signingConfigs {
         create("pecule") {
-            storeFile = file("../../ci/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            storeFile = file(System.getenv("PECULE_KEYSTORE") ?: "../../ci/debug.keystore")
+            storePassword = System.getenv("PECULE_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("PECULE_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("PECULE_KEYSTORE_PASSWORD") ?: "android"
         }
     }
 
@@ -37,10 +40,10 @@ elif groovy.exists():
     if "pecule {" not in s:
         block = """    signingConfigs {
         pecule {
-            storeFile file('../../ci/debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+            storeFile file(System.getenv('PECULE_KEYSTORE') ?: '../../ci/debug.keystore')
+            storePassword System.getenv('PECULE_KEYSTORE_PASSWORD') ?: 'android'
+            keyAlias System.getenv('PECULE_KEY_ALIAS') ?: 'androiddebugkey'
+            keyPassword System.getenv('PECULE_KEYSTORE_PASSWORD') ?: 'android'
         }
     }
 

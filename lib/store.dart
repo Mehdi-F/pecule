@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, compute;
 import 'package:path/path.dart' as p;
@@ -10,6 +11,7 @@ import 'categorizer.dart';
 import 'importer.dart';
 import 'models.dart';
 import 'pdf_words.dart';
+import 'secrets.dart';
 import 'text_utils.dart';
 
 class ImportSummary {
@@ -35,8 +37,29 @@ class CategoryTotal {
   const CategoryTotal(this.category, this.cents, this.count);
 }
 
+/// Version du format d'export (fichier de sauvegarde JSON).
+const int exportFormatVersion = 1;
+
+/// Réglages qui ne doivent jamais sortir du téléphone (export) ni être restaurés.
+const Set<String> _privateSettings = {
+  'eb_key', 'eb_session_id', 'eb_pending_state', 'eb_pending_aspsp', 'eb_pending_valid_until', 'sync_lock',
+};
+
 class Store extends ChangeNotifier {
   Database? _db;
+
+  /// Secrets bancaires : stockage chiffré d'Android (remplaçable dans les tests).
+  SecretStore secrets = DeviceSecretStore();
+
+  /// Identifie cette instance (app au premier plan ou tâche de fond) pour le verrou de synchro.
+  final String _instanceId = '${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 30)}';
+
+  /// true si les secrets n'ont pas pu être rangés dans le stockage chiffré (repli sur la base).
+  bool secretsInDatabase = false;
+
+  /// Nombre de prises du verrou de synchro par cette instance.
+  int _lockDepth = 0;
+  DateTime? lastExport;
   final List<Tx> txs = [];
   final Map<int, Tx> _byId = {};
   final Map<int, Category> categories = {};
@@ -98,11 +121,20 @@ class Store extends ChangeNotifier {
 
   Database get db => _db!;
 
-  Future<void> init() async {
+  /// [path] et [factory] servent aux tests (base en mémoire).
+  Future<void> init({String? path, DatabaseFactory? factory}) async {
     if (_db != null) return;
-    final path = p.join(await getDatabasesPath(), 'pecule.db');
-    _db = await openDatabase(path, version: 3, onCreate: _create, onUpgrade: _upgrade);
+    final dbPath = path ?? p.join(await getDatabasesPath(), 'pecule.db');
+    final options = OpenDatabaseOptions(version: 3, onCreate: _create, onUpgrade: _upgrade);
+    _db = factory != null
+        ? await factory.openDatabase(dbPath, options: options)
+        : await openDatabase(dbPath, version: 3, onCreate: _create, onUpgrade: _upgrade);
     await _loadAll();
+  }
+
+  Future<void> close() async {
+    await _db?.close();
+    _db = null;
   }
 
   Future<void> _create(Database db, int version) async {
@@ -274,7 +306,36 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadAll() async {
+  /// Lit un secret : stockage chiffré, en migrant au passage une ancienne copie restée en base.
+  Future<String?> _loadSecret(String key, String? fromDb) async {
+    if (fromDb != null) {
+      try {
+        await secrets.write(key, fromDb);
+        await db.delete('settings', where: 'key = ?', whereArgs: [key]);
+      } catch (_) {
+        secretsInDatabase = true; // stockage chiffré indisponible : on garde la copie en base
+      }
+      return fromDb;
+    }
+    try {
+      return await secrets.read(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Range un secret ; repli sur la base si le stockage chiffré refuse.
+  Future<void> _saveSecret(String key, String? value) async {
+    try {
+      await secrets.write(key, value);
+      await _setSetting(key, null);
+    } catch (_) {
+      secretsInDatabase = value != null;
+      await _setSetting(key, value);
+    }
+  }
+
+  Future<void> _loadAll({bool merge = true}) async {
     final catRows = await db.query('categories', orderBy: 'id');
     categories
       ..clear()
@@ -319,9 +380,10 @@ class Store extends ChangeNotifier {
     _fallbackExpense = int.tryParse(s['fallback_expense'] ?? '');
     _fallbackIncome = int.tryParse(s['fallback_income'] ?? '');
     ebAppId = s['eb_app_id'];
-    _ebKey = s['eb_key'];
+    _ebKey = await _loadSecret('eb_key', s['eb_key']);
     ebAspsp = s['eb_aspsp'];
-    _ebSessionId = s['eb_session_id'];
+    _ebSessionId = await _loadSecret('eb_session_id', s['eb_session_id']);
+    lastExport = DateTime.tryParse(s['last_export'] ?? '');
     _ebAccountUid = s['eb_account_uid'];
     ebAccountName = s['eb_account_name'];
     ebValidUntil = DateTime.tryParse(s['eb_valid_until'] ?? '');
@@ -333,7 +395,56 @@ class Store extends ChangeNotifier {
     if (s['recat_all'] == '1') await _recategorizeAll();
     if ((int.tryParse(s['rules_version'] ?? '') ?? 1) < defaultRulesVersion) await _upgradeRules();
     if ((int.tryParse(s['labels_version'] ?? '') ?? 1) < 4) await _relabel();
-    await autoMergeDuplicates(notify: false);
+    if (merge && await acquireSyncLock()) {
+      try {
+        await autoMergeDuplicates(notify: false);
+      } finally {
+        await releaseSyncLock();
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- verrou de synchro
+
+  /// Verrou partagé en base entre l'app et la tâche de fond (deux isolates, deux copies
+  /// des données en mémoire) : une seule synchro ou fusion de doublons à la fois.
+  /// Réentrant pour son propriétaire (chaque prise doit être libérée) ; un verrou de plus
+  /// de 10 minutes est considéré abandonné.
+  Future<bool> acquireSyncLock() async {
+    if (_lockDepth > 0) {
+      _lockDepth++;
+      return true;
+    }
+    final ok = await db.transaction((txn) async {
+      final now = DateTime.now();
+      final rows = await txn.query('settings', where: 'key = ?', whereArgs: ['sync_lock']);
+      if (rows.isNotEmpty) {
+        final parts = (rows.first['value'] as String).split('|');
+        final at = parts.length > 1 ? DateTime.tryParse(parts[1]) : null;
+        final fresh = at != null && now.difference(at) < const Duration(minutes: 10);
+        if (parts.first != _instanceId && fresh) return false;
+      }
+      await txn.insert('settings', {'key': 'sync_lock', 'value': '$_instanceId|${now.toIso8601String()}'},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      return true;
+    });
+    if (ok) _lockDepth = 1;
+    return ok;
+  }
+
+  Future<void> releaseSyncLock() async {
+    if (_lockDepth == 0) return;
+    if (--_lockDepth > 0) return;
+    await db.delete('settings', where: 'key = ? AND value LIKE ?', whereArgs: ['sync_lock', '$_instanceId|%']);
+  }
+
+  /// Attend le verrou (l'autre isolate synchronise peut-être en ce moment).
+  Future<bool> _waitSyncLock({int attempts = 10, Duration every = const Duration(seconds: 3)}) async {
+    for (var i = 0; i < attempts; i++) {
+      if (await acquireSyncLock()) return true;
+      await Future<void>.delayed(every);
+    }
+    return false;
   }
 
   void _reindex() {
@@ -611,71 +722,91 @@ class Store extends ChangeNotifier {
 
   Future<ImportSummary> importBytes(List<int> bytes) async {
     final res = isPdf(bytes) ? await _parsePdf(bytes) : parseStatement(bytes);
-    return ingest(res);
+    final locked = await _waitSyncLock();
+    try {
+      if (locked) await _loadAll(merge: false);
+      return await ingest(res);
+    } finally {
+      if (locked) await releaseSyncLock();
+    }
   }
 
   static bool _fromBank(String hash) => hash.startsWith(bankHashPrefix);
 
   /// Ajoute des opérations en ignorant les doublons :
-  /// - même empreinte (réimport du même fichier / même synchro) ;
+  /// - même empreinte (réimport du même fichier / même synchro) ou opération supprimée à la main ;
   /// - même montant à ±3 jours d'une opération venue de l'autre source
-  ///   (relevé importé d'un côté, synchro bancaire de l'autre).
+  ///   (relevé importé d'un côté, synchro bancaire de l'autre) ;
+  /// - opération bancaire déjà connue dont la banque a changé l'identifiant.
+  /// Les rapprochements se font par écart croissant (même jour d'abord, puis ±1 j…), pour
+  /// qu'un achat récurrent du même montant ne soit pas apparié au mauvais jour.
   Future<ImportSummary> ingest(ParseResult res) async {
     final existing = txs.map((t) => t.hash).toSet()
       ..addAll((await db.query('deleted')).map((m) => m['hash'] as String));
-    final crossSource = <int, List<Tx>>{};
+    final byAmount = <int, List<Tx>>{};
     for (final t in txs) {
-      crossSource.putIfAbsent(t.amountCents, () => []).add(t);
+      byAmount.putIfAbsent(t.amountCents, () => []).add(t);
     }
-    final matched = <int>{};
     final sorted = sortedRules;
     var dup = 0;
     final added = <Tx>[];
     final batchHashes = res.txs.map((p) => p.hash).toSet();
     final cover = res.coverFrom;
+
+    final incoming = <ParsedTx>[];
+    for (final ptx in res.txs) {
+      if (!existing.add(ptx.hash)) {
+        dup++;
+        continue;
+      }
+      incoming.add(ptx);
+    }
+
+    final twinOf = <int>{}; // index dans incoming : doublon d'une opération de l'autre source
+    final renameOf = <int, Tx>{}; // index dans incoming → opération bancaire connue à renommer
+    final used = <int>{}; // ids des opérations existantes déjà appariées
+    for (var gap = 0; gap <= 3; gap++) {
+      for (var i = 0; i < incoming.length; i++) {
+        if (twinOf.contains(i) || renameOf.containsKey(i)) continue;
+        final ptx = incoming[i];
+        final incomingBank = _fromBank(ptx.hash);
+        final day = dateOnly(ptx.date);
+        for (final t in byAmount[ptx.amountCents] ?? const <Tx>[]) {
+          if (used.contains(t.id) || t.date.difference(day).inDays.abs() != gap) continue;
+          if (_fromBank(t.hash) != incomingBank) {
+            twinOf.add(i);
+            used.add(t.id);
+            break;
+          }
+          final idChanged = incomingBank &&
+              cover != null &&
+              gap <= 2 &&
+              !batchHashes.contains(t.hash) &&
+              !t.date.isBefore(cover) &&
+              sameLabelRoot(t.label, ptx.label);
+          if (idChanged) {
+            renameOf[i] = t;
+            used.add(t.id);
+            break;
+          }
+        }
+      }
+    }
+
     await db.transaction((txn) async {
-      for (final ptx in res.txs) {
-        if (!existing.add(ptx.hash)) {
+      for (var i = 0; i < incoming.length; i++) {
+        final ptx = incoming[i];
+        if (twinOf.contains(i)) {
           dup++;
           continue;
         }
-        final incomingBank = _fromBank(ptx.hash);
-        if (incomingBank && cover != null) {
-          // La banque a pu changer l'identifiant d'une opération déjà connue : même montant, même
-          // libellé, date proche, et l'ancien identifiant n'est plus dans la réponse.
-          Tx? same;
-          var bestGap = 3;
-          for (final t in crossSource[ptx.amountCents] ?? const <Tx>[]) {
-            if (!_fromBank(t.hash) || matched.contains(t.id) || batchHashes.contains(t.hash)) continue;
-            if (t.date.isBefore(cover) || !sameLabelRoot(t.label, ptx.label)) continue;
-            final gap = t.date.difference(dateOnly(ptx.date)).inDays.abs();
-            if (gap < bestGap) {
-              bestGap = gap;
-              same = t;
-            }
-          }
-          if (same != null) {
-            matched.add(same.id);
-            same.hash = ptx.hash;
-            same.rawLabel = ptx.rawLabel;
-            await txn.update('transactions', {'hash': ptx.hash, 'raw_label': ptx.rawLabel},
-                where: 'id = ?', whereArgs: [same.id]);
-            dup++;
-            continue;
-          }
-        }
-        Tx? twin;
-        var bestGap = 4;
-        for (final t in crossSource[ptx.amountCents] ?? const <Tx>[]) {
-          if (_fromBank(t.hash) == incomingBank || matched.contains(t.id)) continue;
-          final gap = t.date.difference(dateOnly(ptx.date)).inDays.abs();
-          if (gap < bestGap) {
-            bestGap = gap;
-            twin = t;
-          }
-        }
-        if (twin != null) {
-          matched.add(twin.id);
+        final same = renameOf[i];
+        if (same != null) {
+          // Nouveau format de libellé adopté : un futur achat identique ne passera pas pour un doublon.
+          same.hash = ptx.hash;
+          same.rawLabel = ptx.rawLabel;
+          await txn.update('transactions', {'hash': ptx.hash, 'raw_label': ptx.rawLabel},
+              where: 'id = ?', whereArgs: [same.id]);
           dup++;
           continue;
         }
@@ -688,7 +819,7 @@ class Store extends ChangeNotifier {
           'raw_label': ptx.rawLabel,
           'category_id': catId,
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
-        if (id == 0) {
+        if (id <= 0) {
           // Déjà en base (ajoutée par la synchro en arrière-plan pendant que l'app était ouverte).
           dup++;
           continue;
@@ -830,15 +961,19 @@ class Store extends ChangeNotifier {
     return out;
   }
 
-  /// Fusionne automatiquement les doublons sûrs : même montant, à 3 jours au plus, même libellé
-  /// de base, mais libellé bancaire brut écrit différemment. Deux vrais achats identiques ont
-  /// le même libellé brut ; deux formats différents trahissent la même opération reçue deux fois.
+  /// Fusionne automatiquement les doublons sûrs : la même opération bancaire reçue deux fois sous
+  /// deux écritures différentes (« Amazon Payments » / « Amazon Payments 19/10/26 Cblm… »).
+  /// Conditions : deux opérations venues de la synchro bancaire, même montant, à 3 jours au plus,
+  /// même libellé de base, libellé brut différent, et soit le même jour, soit l'une des deux n'est
+  /// plus listée par la banque sur une période qu'elle couvre (ancienne écriture périmée).
+  /// Jamais entre un relevé importé et la synchro (rapprochés à l'import), ni pour deux opérations
+  /// que la banque liste séparément (deux vrais achats).
   Future<int> autoMergeDuplicates({bool notify = true}) async {
     final byAmount = <int, List<Tx>>{};
     for (final t in txs) {
-      byAmount.putIfAbsent(t.amountCents, () => []).add(t);
+      if (_fromBank(t.hash)) byAmount.putIfAbsent(t.amountCents, () => []).add(t);
     }
-    final toDrop = <(Tx, Tx)>[];
+    final pairs = <(Tx, Tx)>[];
     final used = <int>{};
     for (final group in byAmount.values) {
       if (group.length < 2) continue;
@@ -848,12 +983,14 @@ class Store extends ChangeNotifier {
         if (used.contains(a.id)) continue;
         for (var j = i + 1; j < group.length; j++) {
           final b = group[j];
-          if (b.date.difference(a.date).inDays > 3) break;
+          final gap = b.date.difference(a.date).inDays;
+          if (gap > 3) break;
           if (used.contains(b.id) || _dupIgnored.contains(_pairKey(a, b))) continue;
           if (normalize(a.rawLabel) == normalize(b.rawLabel)) continue;
           if (_bankListsBoth(a, b)) continue;
           if (!sameLabelRoot(a.label, b.label) && !sameLabelRoot(a.rawLabel, b.rawLabel)) continue;
-          toDrop.add((a, b));
+          if (gap != 0 && !_isStale(a) && !_isStale(b)) continue;
+          pairs.add((a, b));
           used
             ..add(a.id)
             ..add(b.id);
@@ -861,11 +998,22 @@ class Store extends ChangeNotifier {
         }
       }
     }
-    for (final (a, b) in toDrop) {
-      await resolveDuplicate(a, b, notify: false);
+    for (final (a, b) in pairs) {
+      final aStale = _isStale(a), bStale = _isStale(b);
+      if (aStale != bStale) {
+        await _mergeInto(aStale ? b : a, aStale ? a : b); // on garde l'écriture que la banque liste encore
+      } else {
+        await resolveDuplicate(a, b, notify: false);
+      }
     }
-    if (toDrop.isNotEmpty && notify) notifyListeners();
-    return toDrop.length;
+    if (pairs.isNotEmpty && notify) notifyListeners();
+    return pairs.length;
+  }
+
+  /// Opération bancaire que la dernière synchro aurait dû renvoyer (dans sa période) mais n'a pas renvoyée.
+  bool _isStale(Tx t) {
+    final cover = _lastCover;
+    return cover != null && _fromBank(t.hash) && !t.date.isBefore(cover) && !_lastSeen.contains(t.hash);
   }
 
   bool _bankListsBoth(Tx a, Tx b) {
@@ -882,16 +1030,54 @@ class Store extends ChangeNotifier {
   }
 
   /// Supprime l'exemplaire en trop en gardant celui qui porte le plus d'informations
-  /// (catégorie choisie à la main, note, remboursements liés).
+  /// (catégorie choisie à la main, note, remboursements liés) ; rien de ce que l'utilisateur
+  /// a saisi n'est perdu : c'est reporté sur l'exemplaire gardé.
   Future<void> resolveDuplicate(Tx a, Tx b, {bool notify = true}) async {
     int score(Tx t) =>
         (t.categoryManual ? 4 : 0) + (t.note.isNotEmpty ? 2 : 0) + (linksOf(t).isNotEmpty ? 8 : 0) + (t.monthOverride != null ? 1 : 0);
     final keep = score(a) >= score(b) ? a : b;
-    final drop = identical(keep, a) ? b : a;
+    await _mergeInto(keep, identical(keep, a) ? b : a, notify: notify);
+  }
+
+  /// Reporte sur [keep] ce que l'utilisateur a saisi sur [drop], puis supprime [drop].
+  Future<void> _mergeInto(Tx keep, Tx drop, {bool notify = false}) async {
+    final changes = <String, Object?>{};
     // Le libellé le plus court (sans date ni référence) est gardé pour l'affichage.
     if (drop.label.length < keep.label.length && sameLabelRoot(drop.label, keep.label)) {
       keep.label = drop.label;
-      await db.update('transactions', {'label': keep.label}, where: 'id = ?', whereArgs: [keep.id]);
+      changes['label'] = keep.label;
+    }
+    if (drop.categoryManual && !keep.categoryManual) {
+      keep.categoryId = drop.categoryId;
+      keep.categoryManual = true;
+      changes['category_id'] = keep.categoryId;
+      changes['cat_manual'] = 1;
+    }
+    if (drop.note.isNotEmpty && keep.note.isEmpty) {
+      keep.note = drop.note;
+      changes['note'] = keep.note;
+    }
+    if (drop.monthOverride != null && keep.monthOverride == null) {
+      keep.monthOverride = drop.monthOverride;
+      changes['month_override'] = ymd(keep.monthOverride!);
+    }
+    if (drop.excluded && !keep.excluded) {
+      keep.excluded = true;
+      changes['excluded'] = 1;
+    }
+    if (changes.isNotEmpty) {
+      await db.update('transactions', changes, where: 'id = ?', whereArgs: [keep.id]);
+    }
+    // Remboursements liés : rattachés à l'exemplaire gardé.
+    final col = drop.isExpense ? 'expense_id' : 'income_id';
+    await db.update('links', {col: keep.id}, where: '$col = ?', whereArgs: [drop.id]);
+    for (var i = 0; i < links.length; i++) {
+      final l = links[i];
+      if (drop.isExpense && l.expenseId == drop.id) {
+        links[i] = Link(id: l.id, expenseId: keep.id, incomeId: l.incomeId, amountCents: l.amountCents);
+      } else if (!drop.isExpense && l.incomeId == drop.id) {
+        links[i] = Link(id: l.id, expenseId: l.expenseId, incomeId: keep.id, amountCents: l.amountCents);
+      }
     }
     await deleteTx(drop, notify: notify);
   }
@@ -1017,7 +1203,7 @@ class Store extends ChangeNotifier {
     ebAppId = appId.trim();
     _ebKey = pem;
     await _setSetting('eb_app_id', ebAppId);
-    await _setSetting('eb_key', pem);
+    await _saveSecret('eb_key', pem);
     notifyListeners();
   }
 
@@ -1075,8 +1261,11 @@ class Store extends ChangeNotifier {
       throw EbException('La banque n\'a pas autorisé l\'accès ($err).');
     }
     if (code == _lastAuthCode || bankCompleting) return null;
+    if (_pendingState == null) {
+      throw const EbException('Aucune connexion bancaire n\'est en cours. Lance « Connecter ma banque » depuis Pécule.');
+    }
     final st = link.queryParameters['state'];
-    if (st != null && _pendingState != null && st != _pendingState) {
+    if (st != null && st != _pendingState) {
       throw const EbException('Ce lien de retour ne correspond pas à la dernière connexion. Relance « Connecter ma banque ».');
     }
     _lastAuthCode = code;
@@ -1121,7 +1310,7 @@ class Store extends ChangeNotifier {
     ebAccountName = accountName;
     ebAspsp = aspsp;
     ebValidUntil = validUntil;
-    await _setSetting('eb_session_id', sessionId);
+    await _saveSecret('eb_session_id', sessionId);
     await _setSetting('eb_account_uid', accountUid);
     await _setSetting('eb_account_name', accountName);
     await _setSetting('eb_aspsp', aspsp);
@@ -1142,14 +1331,16 @@ class Store extends ChangeNotifier {
     _ebAccountUid = null;
     ebAccountName = null;
     ebValidUntil = null;
-    for (final k in ['eb_session_id', 'eb_account_uid', 'eb_account_name', 'eb_valid_until']) {
+    await _saveSecret('eb_session_id', null);
+    for (final k in ['eb_account_uid', 'eb_account_name', 'eb_valid_until']) {
       await _setSetting(k, null);
     }
     if (forgetApp) {
       ebAppId = null;
       _ebKey = null;
       ebLastSync = null;
-      for (final k in ['eb_app_id', 'eb_key', 'eb_last_sync']) {
+      await _saveSecret('eb_key', null);
+      for (final k in ['eb_app_id', 'eb_last_sync']) {
         await _setSetting(k, null);
       }
     }
@@ -1157,12 +1348,21 @@ class Store extends ChangeNotifier {
   }
 
   /// Récupère les opérations comptabilisées depuis la dernière synchro (1 an la première fois).
+  /// Protégée par le verrou partagé : l'app et la tâche du matin ne synchronisent jamais en même temps,
+  /// et les données sont relues depuis la base juste avant (l'autre isolate a pu écrire entre-temps).
   Future<ImportSummary> syncBank() async {
     if (!bankConnected) throw const EbException('Aucune banque connectée.');
     if (syncing) return const ImportSummary(0, 0, 'Banque', false);
     syncing = true;
     notifyListeners();
+    var locked = false;
     try {
+      locked = await _waitSyncLock();
+      if (!locked) {
+        throw const EbException('Une synchronisation est déjà en cours. Réessaie dans un instant.', status: 409);
+      }
+      await _loadAll(merge: false);
+      if (!bankConnected) throw const EbException('Aucune banque connectée.');
       final client = bankClient;
       final uid = _ebAccountUid!;
       final now = DateTime.now();
@@ -1186,19 +1386,13 @@ class Store extends ChangeNotifier {
       final occ = <String, int>{};
       final parsed = [for (final j in raw) mapEbTransaction(j, occ)].whereType<ParsedTx>().toList();
       final pendingOcc = <String, int>{};
-      final pendingTx = [
-        for (final j in raw)
-          if (isEbPending(j)) mapEbTransaction(j, pendingOcc, includePending: true),
-      ].whereType<ParsedTx>().toList();
-      // Une opération à la fois « en attente » et comptabilisée dans la même réponse ne compte qu'une fois.
-      final bookedPool = [...parsed];
-      pendingTx.removeWhere((p) {
-        final i = bookedPool.indexWhere((b) =>
-            b.amountCents == p.amountCents && b.date.difference(p.date).inDays.abs() <= 3);
-        if (i < 0) return false;
-        bookedPool.removeAt(i);
-        return true;
-      });
+      final pendingTx = dropBookedPending(
+        parsed,
+        [
+          for (final j in raw)
+            if (isEbPending(j)) mapEbTransaction(j, pendingOcc, includePending: true),
+        ].whereType<ParsedTx>().toList(),
+      );
       (int, DateTime, bool, bool)? balance;
       try {
         balance = pickBalance(await client.balances(uid));
@@ -1207,25 +1401,118 @@ class Store extends ChangeNotifier {
       }
       final res = ParseResult(parsed, 'Banque',
           balanceCents: balance?.$1, balanceDate: balance?.$2, balanceSigned: balance?.$3 ?? true, coverFrom: dateOnly(from));
-      await _savePending(pendingTx);
-      _lastSeen = parsed.map((p) => p.hash).toSet();
-      _lastCover = dateOnly(from);
-      await _setSetting('last_seen', _lastSeen.join('\n'));
-      await _setSetting('last_cover', ymd(_lastCover!));
-      final summary = await ingest(res);
-      await autoMergeDuplicates(notify: false);
-      if (balance != null && summary.balanceUpdated) {
-        _anchorIncludesPending = !balance.$4;
-        await _setSetting('anchor_incl_pending', _anchorIncludesPending ? '1' : '0');
-      }
-      ebLastSync = now;
-      await _setSetting('eb_last_sync', now.toIso8601String());
-      return summary;
+      return await applyBankSync(res, pendingTx, balanceBooked: balance?.$4, syncedAt: now);
     } finally {
+      if (locked) await releaseSyncLock();
       syncing = false;
       notifyListeners();
     }
   }
+
+  /// Enregistre le résultat d'une synchro (séparé des appels réseau pour pouvoir le tester).
+  Future<ImportSummary> applyBankSync(ParseResult res, List<ParsedTx> pendingTx,
+      {bool? balanceBooked, DateTime? syncedAt}) async {
+    await _savePending(pendingTx);
+    _lastSeen = res.txs.map((p) => p.hash).toSet();
+    _lastCover = res.coverFrom;
+    await _setSetting('last_seen', _lastSeen.join('\n'));
+    await _setSetting('last_cover', _lastCover == null ? null : ymd(_lastCover!));
+    final summary = await ingest(res);
+    await autoMergeDuplicates(notify: false);
+    if (balanceBooked != null && summary.balanceUpdated) {
+      _anchorIncludesPending = !balanceBooked;
+      await _setSetting('anchor_incl_pending', _anchorIncludesPending ? '1' : '0');
+    }
+    final at = syncedAt ?? DateTime.now();
+    ebLastSync = at;
+    await _setSetting('eb_last_sync', at.toIso8601String());
+    return summary;
+  }
+
+  // ---------------------------------------------------------------- sauvegarde
+
+  static const List<String> _exportTables = ['categories', 'rules', 'transactions', 'links', 'deleted'];
+
+  /// Toutes les données de l'app en JSON, sans aucun secret bancaire.
+  Future<String> exportJson() async {
+    final out = <String, dynamic>{
+      'app': 'pecule',
+      'format': exportFormatVersion,
+      'exported_at': DateTime.now().toIso8601String(),
+    };
+    for (final t in _exportTables) {
+      out[t] = await db.query(t);
+    }
+    final settings = await db.query('settings');
+    out['settings'] = [
+      for (final m in settings)
+        if (!_privateSettings.contains(m['key'])) m,
+    ];
+    return const JsonEncoder.withIndent(' ').convert(out);
+  }
+
+  Future<void> markExported() async {
+    lastExport = DateTime.now();
+    await _setSetting('last_export', lastExport!.toIso8601String());
+    notifyListeners();
+  }
+
+  /// Remplace toutes les données par celles d'une sauvegarde. Les secrets bancaires
+  /// (clé et session) ne font pas partie de la sauvegarde : ceux du téléphone sont gardés.
+  /// Renvoie le nombre d'opérations restaurées.
+  Future<int> importJson(String json) async {
+    final Map<String, dynamic> data;
+    try {
+      data = jsonDecode(json) as Map<String, dynamic>;
+    } catch (_) {
+      throw const ImportException('Ce fichier n\'est pas une sauvegarde Pécule.');
+    }
+    if (data['app'] != 'pecule' || data['transactions'] is! List) {
+      throw const ImportException('Ce fichier n\'est pas une sauvegarde Pécule.');
+    }
+    final format = data['format'];
+    if (format is! int || format > exportFormatVersion) {
+      throw const ImportException('Cette sauvegarde vient d\'une version plus récente de Pécule : mets l\'app à jour.');
+    }
+    List<Map<String, Object?>> rows(String key) => [
+          for (final r in (data[key] as List? ?? const []))
+            if (r is Map) {for (final e in r.entries) '${e.key}': e.value as Object?},
+        ];
+    await db.transaction((txn) async {
+      for (final t in _exportTables) {
+        await txn.delete(t);
+      }
+      await txn.delete('settings', where: 'key NOT IN (${_privateSettings.map((_) => '?').join(',')})',
+          whereArgs: _privateSettings.toList());
+      for (final t in _exportTables) {
+        for (final r in rows(t)) {
+          await txn.insert(t, r, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      }
+      for (final r in rows('settings')) {
+        if (_privateSettings.contains(r['key'])) continue;
+        await txn.insert('settings', r, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+    await _loadAll(merge: false);
+    notifyListeners();
+    return txs.length;
+  }
+}
+
+/// Retire des opérations en attente celles que la même réponse liste déjà comme comptabilisées.
+List<ParsedTx> dropBookedPending(List<ParsedTx> booked, List<ParsedTx> pending) {
+  final pool = [...booked];
+  final out = <ParsedTx>[];
+  for (final p in pending) {
+    final i = pool.indexWhere((b) => b.amountCents == p.amountCents && b.date.difference(p.date).inDays.abs() <= 3);
+    if (i < 0) {
+      out.add(p);
+    } else {
+      pool.removeAt(i);
+    }
+  }
+  return out;
 }
 
 final Store store = Store();
